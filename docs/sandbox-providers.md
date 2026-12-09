@@ -271,6 +271,17 @@ holds `postgres:16`, which points at different bytes over time; the
 digest is what makes a record say which engine performed the restore.
 That completes the set `adapter.digest` and `env.probavi_digest` began.
 
+**A provider declares which of the three it fills, in its descriptor
+(§5).** The capabilities manifest publishes the declaration as
+`sandbox_providers[].facts`, and the reader of a record needs it: without
+it, a null says either *this provider cannot answer* or *this drill had
+nothing to report*, and nothing published tells the two apart. Declaring
+a fact unfilled is a promise that the provider never fills it; declaring
+it filled is a promise that the provider reads it back, as the first
+rule above requires. Each promise is held by a test — the unit tests for
+the first, the integration suite for the second — so the declaration
+cannot drift from what `Facts` does.
+
 ### 6.2 A parameter is configuration, never evidence of isolation
 
 What `probavi-evidence/3` does **not** close is the other half of the gap
@@ -367,8 +378,9 @@ one: the contract is satisfied by many runtimes nobody drills on.
 
 What a provider ships with, all of it in the same pull request:
 
-- a `Descriptor` declaring every parameter, the isolation properties, the
-  constraints an operator must meet, and what CI verified it against;
+- a `Descriptor` declaring every parameter, the isolation properties,
+  which §6.1 facts it fills, the constraints an operator must meet, and
+  what CI verified it against;
 - unit tests through an injected runner, on the scale the shipped
   providers set;
 - an integration suite against the real runtime, behind the `integration`

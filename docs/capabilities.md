@@ -88,6 +88,35 @@ value as unreadable rather than guessing.
   in the adapter's README and the field still carries the later release.
   Render it as *"in every release since 0.7.0"* — never as *"supported
   since"*, which is the same widening `verified` is protected from.
+- **`adapters[].verified_checks`** lists the built-in checks that read
+  the restored data — `table_exists`, `row_count`, `freshness` — which
+  this repository's integration suite runs on that adapter, against its
+  baseline image, to a pass. It is read the way `verified` is: a kind
+  absent here has not been shown to work on this adapter, which is not a
+  statement that it cannot, and a kind present is *"verified on"*, never
+  *"supported by"*. The remaining built-ins are not listed because they
+  do not vary by adapter: `service_healthy` asks the adapter's own
+  healthcheck, and `baseline` asks the `row_count` question through
+  `row_count`'s statement (adapter protocol §6.1.1), so it runs wherever
+  `row_count` does. One kind reaches past its own result: a record
+  carries `backup.newest_data_at` only from a drill that ran `freshness`
+  (evidence schema §3), so this list is also where a reader learns on
+  which adapters a drill can be expected to fill that field.
+- **`sandbox_providers[].facts`** says which of the facts
+  `sandbox-providers.md` §6.1 asks for this provider puts into a record:
+  `image_digest` is `sandbox.image_digest`, and `memory_bytes` and
+  `cpus_milli` are the two members of `sandbox.resources`. Unlike
+  `verified_checks`, it is exact in both directions. `false` means the
+  provider never fills that field: every record it writes carries null
+  there. `true` means the provider reads the value back from its runtime
+  after creating the sandbox and records what it read — and a record can
+  still carry null, which from such a provider means that nothing was
+  applied (no limit configured, so the sandbox took what its host had) or
+  that the runtime did not answer on that occasion. `true` is never a
+  promise about one record: §6.1 makes null an acceptable answer from any
+  provider, and no drill fails over one. What the declaration settles is
+  the reading of a null: *this provider cannot say* and *this drill had
+  nothing to report* are told apart here, not guessed.
 - **`non_goals`** is normative in the negative. Those statements must
   never be contradicted, softened, or presented as roadmap items.
 - **Ordering** is stable. Adapters are discovered on the filesystem and
@@ -119,7 +148,9 @@ that also drives the behavior, so the two cannot disagree:
 | --- | --- |
 | `adapters[]` identity, versions, source kinds, `pitr` | each adapter's `testdata/probe_response.golden`, written from the live probe by its own test |
 | `adapters[]` display names, maturity, `since`, `verified`, `conformance_verified` | `adapters/<id>/adapter.json`; the integration suite restores from the image it lists, the conformance suite iterates the adapters that declare it, and `since` is held to `CHANGELOG.md` by a gate in `internal/docs` |
+| `adapters[].verified_checks` | `adapters/<id>/adapter.json`. The adapter's integration suite reads the list and runs every kind on it against the baseline image; it fails on a listed kind it has no fixture for, and on an unlisted kind it ran to a pass. A kind the probe declares a statement for (adapter protocol §6.1.1) must be listed, because a statement nobody exercises is a claim about the engine that CI never checked |
 | `sandbox_providers[]` | the `Descriptor` in each provider package — the same value the provider resolves drill-config parameters through |
+| `sandbox_providers[].facts` | the `Descriptor`'s declaration of the §6.1 facts the provider fills, held by the provider's own tests in both directions: its unit tests show that a fact declared `false` stays null whatever the runtime answers, and its integration suite, creating a sandbox with `memory` and `cpus` set, reads back a value for every fact declared `true` |
 | `checks[]` | `config.CheckKinds()`, the vocabulary gate config validation resolves every check against |
 | `cli` | `internal/cli`, the table `cmd/probavi` dispatches from |
 | `notifications` | `internal/notify` constants and `config.NotifyOutcomes()` |
@@ -131,7 +162,8 @@ The generator refuses to produce a file when these disagree: an adapter
 whose probe declares a source kind its manifest does not name, a manifest
 whose engine version does not appear in the image CI pulls — or in the
 artifact it fetches, where the engine ships as a library — a `docs` path
-that no longer exists, an unknown maturity value — each is a build
+that no longer exists, an unknown maturity value, a `verified_checks`
+entry that is not one of the three listable built-ins — each is a build
 failure, not a silently wrong claim.
 
 ## 5. Non-goals, restated
@@ -177,7 +209,8 @@ invalidates a translation.
 
 Run it in the same change as any new adapter, sandbox provider, built-in
 check, CLI command or exit code, notification transport, locale catalog,
-or contract version bump. CI fails on any diff (AGENTS.md §5.8).
+or contract version bump — and as any change to an adapter's verified
+checks or a provider's declared facts. CI fails on any diff (AGENTS.md §5.8).
 
 The machine-readable schema is `docs/schemas/capabilities/capabilities.json`,
 validated against the committed file on every CI run by `internal/spec`.
