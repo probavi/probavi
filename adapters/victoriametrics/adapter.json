@@ -16,6 +16,7 @@
       "baseline": true
     }
   ],
+  "verified_checks": [],
   "sources": {
     "victoriametrics_backup_tar": "One tar archive (plain or gzip) of a `vmbackup` output, its files at the root or under one wrapping directory",
     "victoriametrics_backup": "One `vmbackup` output directory",

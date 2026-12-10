@@ -173,16 +173,20 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 		// rather than of "some instant came back".
 		base := time.Date(2026, 9, 20, 0, 0, 0, 0, time.UTC)
 		admitsOnlyTheMaximum := config.Duration(time.Since(base) + 90*time.Second)
-		results, err := checks.Run(ctx, []config.Check{
+		builtins := []config.Check{
 			{Builtin: config.CheckRowCount, Table: "Order", Min: &min1},
 			{Builtin: config.CheckRowCount, Table: "Order", Min: &tooMany},
 			{Builtin: config.CheckFreshness, Table: "Order", Column: "ts",
 				MaxAge: admitsOnlyTheMaximum},
 			{Builtin: config.CheckFreshness, Table: "Order", Column: "ts",
 				MaxAge: config.Duration(time.Millisecond)},
-		}, deps)
+		}
+		results, err := checks.Run(ctx, builtins, deps)
 		if err != nil {
 			t.Fatalf("checks.Run: %v", err)
+		}
+		if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+			t.Error(herr)
 		}
 		// Each asked once so it must pass and once so it must fail: a
 		// check that cannot fail proves nothing.

@@ -21,6 +21,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": ["table_exists", "row_count"],
   "sources": {
     "chroma_data_tar": "A tar archive of one, plain or gzip \u2014 the compression read from the bytes, never the name",
     "chroma_data": "The persistence directory `chroma run --path` was given, copied with the server stopped"

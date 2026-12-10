@@ -11,6 +11,33 @@ always called out explicitly.
 
 ## [Unreleased]
 
+### Added
+
+- **`docs/capabilities.json` says which built-in checks each adapter is
+  verified to run.** `adapters[].verified_checks` lists the built-ins
+  among `table_exists`, `row_count` and `freshness` that the adapter's
+  integration suite runs, against its baseline image, to a pass. It is
+  read the way `verified` is: a kind that is absent has not been shown to
+  work there, which is not a statement that it cannot. `freshness` is
+  the one that reaches past its own result — a record carries
+  `backup.newest_data_at` only from a drill that ran it — so the list is
+  also where a reader learns on which adapters a drill can be expected to
+  fill that field.
+
+  Sixteen adapters list at least one kind today. The other sixteen list
+  none, postgres, mysql, mariadb, mssql and clickhouse among them: their
+  integration suites run none of the three, so nothing published may say
+  the built-ins work there until one does.
+
+  The list is held in both directions. Each suite that runs a built-in
+  calls `capabilities.HoldVerifiedChecks` on the same run, which fails on
+  a listed kind that did not pass and on an unlisted kind that did, and a
+  `freshness` pass counts only where it read an instant. A unit test fails
+  a suite that runs one of the three without calling the hold, and the
+  generator refuses a probe that declares a statement for a kind the list
+  omits. The field is an addition within `probavi-capabilities/1`
+  (`docs/capabilities.md` §2).
+
 ### Changed
 
 - **What a sandbox provider "reads back" is now defined, and one reason

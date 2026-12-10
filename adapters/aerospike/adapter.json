@@ -21,6 +21,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": [],
   "sources": {
     "asbackup": "One `.asb` file, as `asbackup -o` writes it: the format version, the namespace, and the marker asbackup puts on the file it wrote first",
     "asbackup_dir": "A directory `asbackup -d` filled; every `.asb` file in it belongs to the same backup, and asrestore reads the directory rather than any one file"

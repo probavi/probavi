@@ -46,6 +46,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": [],
   "sources": {
     "pgdump": "One pg_dump file, custom-format (-Fc) or plain SQL (-Fp), stored plain or gzip-compressed",
     "pgdump_dir": "A directory of pg_dump files; source.params.select picks which one is restored \u2014 newest by the time each dump records about itself (the default), oldest, or random",

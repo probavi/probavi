@@ -16,6 +16,7 @@
       "baseline": true
     }
   ],
+  "verified_checks": [],
   "sources": {
     "prometheus_snapshot_tar": "One tar archive (plain or gzip) of a snapshot, blocks at the root or under one wrapping directory",
     "prometheus_snapshot": "One snapshot directory from `POST /api/v1/admin/tsdb/snapshot`",

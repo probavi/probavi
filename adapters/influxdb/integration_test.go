@@ -130,7 +130,7 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			Dialect: checks.DialectFrom(probe),
 		}
 		min1, tooMany, none := int64(1), int64(5000), int64(0)
-		results, cerr := checks.Run(ctx, []config.Check{
+		builtins := []config.Check{
 			{Builtin: config.CheckTableExists, Table: "metrics"},
 			{Builtin: config.CheckTableExists, Table: "nosuch"},
 			{Builtin: config.CheckRowCount, Table: "metrics", Min: &min1},
@@ -147,9 +147,13 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 				MaxAge: config.Duration(24 * 365 * 100 * time.Hour)},
 			{Builtin: config.CheckFreshness, Table: "metrics", Column: "usage",
 				MaxAge: config.Duration(time.Millisecond)},
-		}, deps)
+		}
+		results, cerr := checks.Run(ctx, builtins, deps)
 		if cerr != nil {
 			t.Fatalf("checks.Run: %v", cerr)
+		}
+		if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+			t.Error(herr)
 		}
 		// Each asked once so it must pass and once so it must fail: a
 		// check that cannot fail proves nothing.

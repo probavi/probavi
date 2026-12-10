@@ -92,6 +92,7 @@ type Adapter struct {
 	Engine              Engine           `json:"engine"`
 	ProtocolVersions    []string         `json:"protocol_versions"`
 	Verified            []VerifiedTarget `json:"verified"`
+	VerifiedChecks      []string         `json:"verified_checks"`
 	Sources             []Source         `json:"sources"`
 	PITR                bool             `json:"pitr"`
 	ConformanceVerified bool             `json:"conformance_verified"`

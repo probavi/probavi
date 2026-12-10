@@ -16,6 +16,7 @@
       "baseline": true
     }
   ],
+  "verified_checks": [],
   "sources": {
     "scylladb_snapshot_tar": "One tar archive (plain or gzip) of a collected snapshot, keyspaces at the root or under one wrapping directory",
     "scylladb_snapshot": "One collected snapshot tree: `<keyspace>/<table>/` holding each table's `snapshots/<tag>/` contents",

@@ -324,15 +324,19 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 		Target: checks.Target{User: res.Connection.User, Database: res.Connection.Database},
 		Now:    now,
 	}
-	results, err := checks.Run(ctx, []config.Check{
+	builtins := []config.Check{
 		{Builtin: config.CheckTableExists, Table: "PROBAVI_APP.ORDERS"},
 		{Builtin: config.CheckRowCount, Table: "PROBAVI_APP.ORDERS", Min: &five, Max: &five},
 		{Builtin: config.CheckFreshness, Table: "PROBAVI_APP.ORDERS", Column: "CREATED_AT", MaxAge: config.Duration(time.Hour)},
 		{Name: "unicode-survives", SQL: "select customer from probavi_app.orders where id = 5", Expect: config.ScalarFromString("ünïcödé")},
 		{Name: "tab-in-value", SQL: "select customer from probavi_app.orders where id = 4", Expect: config.ScalarFromString("tab\tin value")},
-	}, deps)
+	}
+	results, err := checks.Run(ctx, builtins, deps)
 	if err != nil {
 		t.Fatalf("checks: %v", err)
+	}
+	if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+		t.Error(herr)
 	}
 	for _, r := range results {
 		if !r.OK {

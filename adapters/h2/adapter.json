@@ -23,6 +23,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": [],
   "sources": {
     "h2_db": "One `<database>.mv.db` file, copied while the database was closed",
     "h2_db_dir": "A directory of database files; source.params.select picks which one is restored — newest by file time (the default), oldest, or random, because no H2 artifact records when it was taken",

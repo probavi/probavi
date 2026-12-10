@@ -302,7 +302,7 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			return
 		}
 		one, all := int64(1), int64(rows)
-		results := runChecks(t, ctx, runner, sbx, res, []config.Check{
+		builtins := []config.Check{
 			{Builtin: config.CheckTableExists, Table: "rig_t.sensors"},
 			{Builtin: config.CheckRowCount, Table: "rig_t.sensors", Min: &all, Max: &all},
 			{Builtin: config.CheckFreshness, Table: "rig_t.sensors", Column: "time", MaxAge: config.Duration(2 * time.Hour)},
@@ -310,7 +310,11 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			{Builtin: config.CheckTableExists, Table: "rig_t.nosuch"},
 			{Builtin: config.CheckRowCount, Table: "rig_t.sensors", Min: &one, Max: &one},
 			{Builtin: config.CheckFreshness, Table: "rig_t.sensors", Column: "time", MaxAge: config.Duration(time.Millisecond)},
-		})
+		}
+		results := runChecks(t, ctx, runner, sbx, res, builtins)
+		if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+			t.Error(herr)
+		}
 		for i, want := range []bool{true, true, true, true, false, false, false} {
 			if results[i].OK != want {
 				t.Errorf("check %d (%s) = ok:%v %q, want ok:%v", i, results[i].Name, results[i].OK, results[i].Detail, want)

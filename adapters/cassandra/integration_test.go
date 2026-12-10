@@ -292,7 +292,7 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			Dialect: checks.DialectFrom(probe),
 		}
 		min1, tooMany := int64(1), int64(501)
-		results, err := checks.Run(ctx, []config.Check{
+		builtins := []config.Check{
 			{Builtin: config.CheckTableExists, Table: "orders"},
 			{Builtin: config.CheckTableExists, Table: "nosuch"},
 			{Builtin: config.CheckRowCount, Table: "orders", Min: &min1},
@@ -301,9 +301,13 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			// inside an hour and outside a millisecond whatever the machine.
 			{Builtin: config.CheckFreshness, Table: "orders", Column: "created_at", MaxAge: config.Duration(time.Hour)},
 			{Builtin: config.CheckFreshness, Table: "orders", Column: "created_at", MaxAge: config.Duration(time.Millisecond)},
-		}, deps)
+		}
+		results, err := checks.Run(ctx, builtins, deps)
 		if err != nil {
 			t.Fatalf("checks.Run: %v", err)
+		}
+		if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+			t.Error(herr)
 		}
 		for i, want := range []bool{true, false, true, false, true, false} {
 			if results[i].OK != want {

@@ -59,6 +59,12 @@ type AdapterManifest struct {
 	// from. The suite reads Image from here, so a version listed but never
 	// exercised is not possible.
 	Verified []ManifestTarget `json:"verified"`
+	// VerifiedChecks lists the built-ins among ListableChecks that the
+	// integration suite runs to a pass. The suite holds it through
+	// HoldVerifiedChecks, in both directions. Nil means the key is
+	// missing, which the generator refuses; an adapter that runs none
+	// says so with an empty list.
+	VerifiedChecks []string `json:"verified_checks"`
 	// VersionsChecked is the date a human last read the vendors' support
 	// windows for the entries below, as YYYY-MM-DD. It is what makes a
 	// null SupportedUntil a statement — "the vendor publishes no end date"
@@ -216,6 +222,9 @@ type probeGolden struct {
 				PITR bool `json:"pitr"`
 			} `json:"capabilities"`
 		} `json:"sources"`
+		// Checks holds the statements the adapter declares per built-in
+		// (adapter protocol §6.1.1); only the keys are read here.
+		Checks map[string]json.RawMessage `json:"checks"`
 	} `json:"payload"`
 }
 
@@ -290,6 +299,10 @@ func buildAdapter(root, dir string) (Adapter, error) {
 	if err := checkVerified(name, m); err != nil {
 		return Adapter{}, err
 	}
+	verifiedChecks, err := buildVerifiedChecks(name, m, golden)
+	if err != nil {
+		return Adapter{}, err
+	}
 	if err := requireFile(root, m.Docs, fmt.Sprintf("adapter %s docs", name)); err != nil {
 		return Adapter{}, err
 	}
@@ -302,6 +315,7 @@ func buildAdapter(root, dir string) (Adapter, error) {
 		Engine:              Engine{ID: golden.Payload.Engine.Name, Name: m.EngineName},
 		ProtocolVersions:    golden.Payload.ProtocolVersions,
 		Verified:            publishedTargets(m.Verified),
+		VerifiedChecks:      verifiedChecks,
 		Sources:             sources,
 		PITR:                pitr,
 		ConformanceVerified: m.ConformanceVerified,

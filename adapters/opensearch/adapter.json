@@ -21,6 +21,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": [],
   "sources": {
     "opensearch_repo_tar": "One tar archive (plain or gzip) of an fs snapshot repository, the repository at the root or under one wrapping directory",
     "opensearch_repo": "One fs snapshot repository directory; the snapshot whose own metadata claims the newest instant is restored"
