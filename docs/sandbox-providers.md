@@ -245,7 +245,7 @@ to report, after a sandbox exists:
 
 | What | Reported as | When it is null |
 |---|---|---|
-| The engine image actually run | `sha256:<64 lowercase hex>` | There is no image (a bare host), or the runtime cannot be asked for one |
+| The engine image actually run | `sha256:<64 lowercase hex>`, the registry digest the image reference resolved to | There is no image (a bare host), the runtime cannot be asked for one, or it holds no registry digest for the image (one built or loaded locally) |
 | The memory limit actually applied | bytes | The provider cannot read back what it set, or nothing was applied |
 | The CPU limit actually applied | thousandths of a CPU | The same |
 
@@ -256,7 +256,12 @@ would be worse than the missing value.
 Echoing the request would turn `sandbox.params` into evidence by copying
 it under a different name, which is the exact confusion this section
 opens by warning about. A provider that cannot read back a limit reports
-null.
+null. *Read back* means the runtime's own state once the sandbox exists —
+a container's host configuration as the daemon holds it, a pod as the
+API server stores it after admission — and never the values the provider
+handed in. The two can differ, which is the point of asking: a
+`LimitRange` default or a mutating webhook changes a pod between what
+the provider wrote and what the kubelet enforces.
 
 **Null is always an acceptable answer, and never fails a drill.** A
 Kubernetes Job without limits takes what the node has; a rootless runtime
@@ -270,6 +275,40 @@ signed record stating a limit that never held.
 holds `postgres:16`, which points at different bytes over time; the
 digest is what makes a record say which engine performed the restore.
 That completes the set `adapter.digest` and `env.probavi_digest` began.
+
+**The digest is the registry's, and for a multi-platform tag it is the
+index.** Decided 2026-12-10, after a measurement found one image
+recorded three ways. On `redis:7.2.15`, docker with its classic image
+store answered with the image's configuration digest; docker with the
+containerd image store, and a Kubernetes node that pulled the image,
+answered with the index digest; a node that received the image by import
+answered with a digest of the archive it was imported from. Each is a
+`sha256:` of bytes the runtime held, and only one of them can be compared
+across providers and looked up: the digest the image reference resolved
+to in its registry, which is what `image@sha256:…` pulls. A provider
+reports that one, or null. What it names is the image as published — on
+a multi-platform tag, the set of platform images rather than the one that
+ran — and the record does not say which platform the sandbox ran on,
+because `env.arch` is the drill host's.
+
+This narrows what a provider reports; it does not change what the record
+field means. `docs/evidence-schema.md` §3 defines `sandbox.image_digest`
+as the `sha256:` of the engine image the sandbox ran, and a configuration
+digest satisfies that definition: records written before this decision —
+the docker provider wrote configuration digests on a classic image store
+— remain conforming `probavi-evidence/3` records, and `env.probavi_version`
+says which side of the decision wrote them.
+
+One residual is stated rather than filtered. A node whose image was
+imported rather than pulled — `ctr images import`, which is how kind
+loads an image — names a digest of the archive in the same
+`<repository>@sha256:` form a pulled image's takes, and the repository it
+names (`import-<date>`) is a habit of the tool, not a contract. A provider
+cannot tell that value from a registry digest and reports it, so an
+operator who loads images by import gets digests no registry holds. The
+Kubernetes integration suite therefore delivers its image through a
+registry, so that the value CI observes is the one a cluster that pulls
+would record.
 
 **A provider declares which of the three it fills, in its descriptor
 (§5).** The capabilities manifest publishes the declaration as
@@ -301,17 +340,22 @@ class is not in that set.
 The other answer — the core reads the class back from the runtime and
 records what it observed — was not taken, and the reason is worth keeping
 because it may change. It would be a new record field, so
-`probavi-evidence/4` and a spec change first, for a claim only one of the
-two candidate surfaces can actually make: the docker CLI can report the
-runtime a container ran under, while a Kubernetes pod's
-`runtimeClassName` is read back out of the spec that *requested* it —
-which §6.1's first rule forbids reporting as a fact. A schema version
-spent to record one provider's answer and the other's null, for a
-parameter nobody has asked for yet, is a one-way door taken early. If a
-runtime later becomes readable back on both, this decision is the thing
-to revisit; nothing in it needs undoing first, because a parameter
-documented as configuration can gain a fact beside it without contradicting
-anything already signed.
+`probavi-evidence/4` and a spec change first, for a parameter nobody has
+asked for yet: a one-way door taken early.
+
+As first written, this paragraph gave a second reason: that only docker
+could make the claim, because a Kubernetes pod's `runtimeClassName` is
+read back out of the spec that requested it, which §6.1's first rule was
+said to forbid. **That reason was withdrawn on 2026-12-10.** The first
+rule forbids a provider repeating the values it handed in; a pod as the
+API server stores it is the object after admission, which a mutating
+webhook can change between what the provider wrote and what the kubelet
+runs, and it is where the Kubernetes provider already reads its applied
+limits from. Read that way, both providers can report a class, so the
+condition this decision named for revisiting it — a runtime readable
+back on both — now holds. The decision stands on the first reason alone,
+and nothing in it needs undoing: a parameter documented as configuration
+can gain a fact beside it without contradicting anything already signed.
 
 **The parameter still owes the per-engine table.** An isolation class
 changes the syscall surface an engine runs against, and
