@@ -134,7 +134,7 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 		// and not last(seen), which is two hours older than seedBase.
 		recent := config.Duration(time.Since(seedBase) + time.Hour)
 		instant := config.Duration(time.Millisecond)
-		results, err := checks.Run(ctx, []config.Check{
+		builtins := []config.Check{
 			{Builtin: config.CheckTableExists, Table: database + ".meters"},
 			{Builtin: config.CheckRowCount, Table: database + ".meters", Min: &min1},
 			{Builtin: config.CheckRowCount, Table: database + ".meters", Min: &tooMany},
@@ -142,9 +142,13 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			{Builtin: config.CheckFreshness, Table: database + ".meters", Column: "seen", MaxAge: recent},
 			{Builtin: config.CheckFreshness, Table: database + ".meters", Column: "ts", MaxAge: instant},
 			{Builtin: config.CheckFreshness, Table: database + ".meters", Column: "voltage", MaxAge: recent},
-		}, deps)
+		}
+		results, err := checks.Run(ctx, builtins, deps)
 		if err != nil {
 			t.Fatalf("checks.Run: %v", err)
+		}
+		if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+			t.Error(herr)
 		}
 		for i, want := range []bool{true, true, false, true, true, false, false} {
 			if results[i].OK != want {

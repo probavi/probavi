@@ -26,6 +26,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": [],
   "sources": {
     "bak": "One native SQL Server .bak backup file",
     "bak_dir": "A directory of backup files; source.params.select picks which one is restored — newest by the completion time each backup's own header records (the default), oldest, or random",

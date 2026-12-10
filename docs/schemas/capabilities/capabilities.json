@@ -134,6 +134,12 @@
               "additionalProperties": false
             }
           },
+          "verified_checks": {
+            "type": "array",
+            "description": "Built-in checks the integration suite runs on this adapter, against its baseline image, to a pass. Absent means not verified here, not unable (capabilities.md §3).",
+            "items": { "enum": ["table_exists", "row_count", "freshness"] },
+            "uniqueItems": true
+          },
           "sources": {
             "type": "array",
             "minItems": 1,
@@ -157,7 +163,7 @@
         },
         "required": [
           "id", "name", "status", "since", "adapter_version", "engine", "protocol_versions",
-          "verified", "sources", "pitr", "conformance_verified", "docs"
+          "verified", "verified_checks", "sources", "pitr", "conformance_verified", "docs"
         ],
         "additionalProperties": false
       }

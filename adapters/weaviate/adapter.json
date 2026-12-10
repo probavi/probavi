@@ -21,6 +21,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": ["table_exists", "row_count", "freshness"],
   "sources": {
     "weaviate_backup_tar": "One tar archive (plain or gzip) of a filesystem-backend backup directory",
     "weaviate_backup": "One backup directory, from `POST /v1/backups/filesystem`",

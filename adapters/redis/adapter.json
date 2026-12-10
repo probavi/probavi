@@ -31,6 +31,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": ["table_exists", "row_count"],
   "sources": {
     "redis_rdb": "One RDB file (a copied dump.rdb, or the output of `redis-cli --rdb`)",
     "redis_rdb_dir": "A directory of RDB files; source.params.select picks which one is restored — newest by the artifact's own save instant, the ctime header field (the default), oldest, or random",

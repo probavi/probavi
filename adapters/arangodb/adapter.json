@@ -16,6 +16,7 @@
       "baseline": true
     }
   ],
+  "verified_checks": [],
   "sources": {
     "arangodb_dump": "One `arangodump` output directory",
     "arangodb_dump_tar": "One tar archive (plain or gzip) of an `arangodump` output, its files at the root or under one wrapping directory",

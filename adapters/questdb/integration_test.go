@@ -132,14 +132,18 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			Runner: checks.Runner{Argv: probe.SQLRunner.Argv, Env: probe.SQLRunner.Env},
 			Target: checks.Target{User: res.Connection.User, Database: res.Connection.Database},
 		}
-		results, err := checks.Run(ctx, []config.Check{
+		builtins := []config.Check{
 			{Builtin: config.CheckTableExists, Table: "orders"},
 			{Builtin: config.CheckRowCount, Table: "orders", Min: &[]int64{int64(documents)}[0]},
 			{Builtin: config.CheckFreshness, Table: "orders", Column: "ts", MaxAge: config.Duration(age + time.Hour)},
 			{Builtin: config.CheckFreshness, Table: "orders", Column: "ts", MaxAge: config.Duration(age / 2)},
-		}, deps)
+		}
+		results, err := checks.Run(ctx, builtins, deps)
 		if err != nil {
 			t.Fatalf("checks.Run: %v", err)
+		}
+		if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+			t.Error(herr)
 		}
 		for i, want := range []bool{true, true, true, false} {
 			if results[i].OK != want {

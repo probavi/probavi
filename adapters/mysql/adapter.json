@@ -26,6 +26,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": [],
   "sources": {
     "mysqldump": "One mysqldump SQL file, plain or gzip-compressed",
     "mysqldump_dir": "A directory of mysqldump files, plain or gzip-compressed; source.params.select picks which one is restored \u2014 newest by the time each dump records in its own trailer (the default), oldest, or random",

@@ -159,7 +159,7 @@ func driveDrill(t *testing.T, ctx context.Context, provider *docker.Provider, fi
 			Dialect: checks.DialectFrom(probe),
 		}
 		min1, tooMany := int64(1), int64(1001)
-		results, err := checks.Run(ctx, []config.Check{
+		builtins := []config.Check{
 			{Builtin: config.CheckTableExists, Table: "orders"},
 			{Builtin: config.CheckTableExists, Table: "nosuch"},
 			{Builtin: config.CheckRowCount, Table: "orders", Min: &min1},
@@ -170,9 +170,13 @@ func driveDrill(t *testing.T, ctx context.Context, provider *docker.Provider, fi
 				MaxAge: config.Duration(24 * 365 * 100 * time.Hour)},
 			{Builtin: config.CheckFreshness, Table: "orders", Column: "ts",
 				MaxAge: config.Duration(time.Millisecond)},
-		}, deps)
+		}
+		results, err := checks.Run(ctx, builtins, deps)
 		if err != nil {
 			t.Fatalf("checks.Run: %v", err)
+		}
+		if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+			t.Error(herr)
 		}
 		// Each pair is the same question asked so it must pass and so it
 		// must fail: a check that cannot fail proves nothing.

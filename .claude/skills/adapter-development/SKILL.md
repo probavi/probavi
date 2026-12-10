@@ -34,6 +34,6 @@ Conformance passes (once the Phase 2 suite exists — until then: every protocol
 
 Plus the published-capability half:
 
-- `adapters/<id>/adapter.json` carries a display name for **every** source kind the probe declares (the generator fails on any mismatch, in either direction), the engine versions and images CI restores from, the maturity value, and `conformance_verified` — which makes the conformance suite drive this adapter, so the claim cannot be aspirational.
+- `adapters/<id>/adapter.json` carries a display name for **every** source kind the probe declares (the generator fails on any mismatch, in either direction), the engine versions and images CI restores from, the maturity value, and `conformance_verified` — which makes the conformance suite drive this adapter, so the claim cannot be aspirational. It also carries `verified_checks`: the built-ins among `table_exists`, `row_count` and `freshness` the integration suite runs to a pass, `[]` for none. The suite that runs them calls `capabilities.HoldVerifiedChecks` on the same list and results, which fails in both directions, and a unit test fails a suite that runs one of the three without calling it. A statement the probe declares for a kind must be listed (docs/capabilities.md §3, §4).
 - Re-run `go generate ./...` so `docs/capabilities.json` reflects the adapter, and commit it in the same PR. CI fails on any diff (AGENTS.md §5.8).
 - Never widen "verified against" into "supports": the manifest states the versions this repository actually restores from, nothing more.

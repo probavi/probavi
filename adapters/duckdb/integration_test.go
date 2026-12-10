@@ -568,7 +568,7 @@ func assertBuiltins(t *testing.T, ctx context.Context, sbx *docker.Sandbox,
 		Target: checks.Target{User: res.Connection.User, Database: res.Connection.Database},
 	}
 	min1, tooMany := int64(1), int64(100000)
-	results, err := checks.Run(ctx, []config.Check{
+	builtins := []config.Check{
 		{Builtin: config.CheckTableExists, Table: "t"},
 		{Builtin: config.CheckTableExists, Table: "nosuch"},
 		{Builtin: config.CheckRowCount, Table: "t", Min: &min1},
@@ -577,9 +577,13 @@ func assertBuiltins(t *testing.T, ctx context.Context, sbx *docker.Sandbox,
 		// an hour and outside a millisecond whatever the machine.
 		{Builtin: config.CheckFreshness, Table: "t", Column: "created_at", MaxAge: config.Duration(time.Hour)},
 		{Builtin: config.CheckFreshness, Table: "t", Column: "created_at", MaxAge: config.Duration(time.Millisecond)},
-	}, deps)
+	}
+	results, err := checks.Run(ctx, builtins, deps)
 	if err != nil {
 		t.Fatalf("checks.Run: %v", err)
+	}
+	if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+		t.Error(herr)
 	}
 	for i, want := range []bool{true, false, true, false, true, false} {
 		if results[i].OK != want {

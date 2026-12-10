@@ -31,6 +31,7 @@
       "supported_until": "2029-06-12"
     }
   ],
+  "verified_checks": [],
   "sources": {
     "mariadb_dump": "One mariadb-dump (or mysqldump) SQL file, plain or gzip-compressed",
     "mariadb_dump_dir": "A directory of dump files, plain or gzip-compressed; source.params.select picks which one is restored \u2014 newest by the time each dump records in its own trailer (the default), oldest, or random",

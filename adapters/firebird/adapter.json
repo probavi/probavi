@@ -21,6 +21,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": ["table_exists", "row_count", "freshness"],
   "sources": {
     "firebird_gbak": "One gbak transportable backup file",
     "firebird_gbak_dir": "A directory of gbak backups; source.params.select picks which one is restored — newest by file time (the default), oldest, or random"

@@ -16,6 +16,7 @@
       "baseline": true
     }
   ],
+  "verified_checks": ["table_exists", "row_count", "freshness"],
   "sources": {
     "oracle_datapump": "One Data Pump dump file (expdp output), imported into the image's pluggable database"
   }

@@ -21,6 +21,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": ["table_exists", "row_count", "freshness"],
   "sources": {
     "iotdb_data_tar": "A tar archive of one, plain or gzip — the compression read from the bytes, never the name",
     "iotdb_data": "The data directory of a stopped standalone node, or the target of tools/ops/backup.sh"

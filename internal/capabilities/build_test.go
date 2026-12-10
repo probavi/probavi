@@ -58,7 +58,8 @@ func validManifest() map[string]any {
 		"verified": []any{
 			map[string]any{"engine_version": "16", "image": "demo:16", "baseline": true},
 		},
-		"sources": map[string]any{"dump": "One demo dump file"},
+		"verified_checks": []any{},
+		"sources":         map[string]any{"dump": "One demo dump file"},
 	}
 }
 
@@ -318,6 +319,45 @@ func TestBuildRejectsInconsistentAdapters(t *testing.T) {
 			},
 			wantErr: "not a successful probe response",
 		},
+		{
+			// An adapter states its checks; having none by omission is
+			// indistinguishable from nobody having looked.
+			name:    "no verified_checks key",
+			mutate:  func(_ *testing.T, a *fixtureAdapter) { delete(a.manifest, "verified_checks") },
+			wantErr: "no verified_checks",
+		},
+		{
+			name:    "verified_checks null",
+			mutate:  func(_ *testing.T, a *fixtureAdapter) { a.manifest["verified_checks"] = nil },
+			wantErr: "no verified_checks",
+		},
+		{
+			// service_healthy is a check kind, and not one that varies by
+			// adapter, so listing it would claim something no run tests.
+			name: "verified_checks names a kind that is not listable",
+			mutate: func(_ *testing.T, a *fixtureAdapter) {
+				a.manifest["verified_checks"] = []any{"service_healthy"}
+			},
+			wantErr: `verified_checks names "service_healthy", which is not one of table_exists, row_count, freshness`,
+		},
+		{
+			name: "verified_checks names a kind twice",
+			mutate: func(_ *testing.T, a *fixtureAdapter) {
+				a.manifest["verified_checks"] = []any{"row_count", "freshness", "row_count"}
+			},
+			wantErr: "verified_checks names row_count twice",
+		},
+		{
+			name: "the probe declares a statement verified_checks does not list",
+			mutate: func(t *testing.T, a *fixtureAdapter) {
+				a.manifest["verified_checks"] = []any{"row_count"}
+				a.probePayload(t)["checks"] = map[string]any{
+					"row_count": map[string]any{"statement": "COUNT {{table}}"},
+					"freshness": map[string]any{"statement": "MAX {{column}} FROM {{table}}"},
+				}
+			},
+			wantErr: "the probe declares a freshness statement and verified_checks does not list it",
+		},
 	}
 
 	for _, tc := range cases {
@@ -359,6 +399,40 @@ func TestBuildAcceptsAConsistentAdapter(t *testing.T) {
 	}
 	if a.Since == nil || *a.Since != "0.4.0" {
 		t.Errorf("since = %v, want the release the manifest states", a.Since)
+	}
+	if a.VerifiedChecks == nil || len(a.VerifiedChecks) != 0 {
+		t.Errorf("verified_checks = %#v, want an empty list rather than null", a.VerifiedChecks)
+	}
+}
+
+// TestBuildPublishesVerifiedChecksInTheirOwnOrder covers the accepting
+// side of verified_checks: whatever order adapter.json lists them in, the
+// manifest publishes them in ListableChecks order, so the bytes change
+// when a claim does and at no other time. A probe statement for a listed
+// kind is consistent, and an empty list renders as one.
+func TestBuildPublishesVerifiedChecksInTheirOwnOrder(t *testing.T) {
+	demo := fixtureAdapter{manifest: validManifest(), probe: validProbe()}
+	demo.manifest["verified_checks"] = []any{"freshness", "table_exists"}
+	demo.probePayload(t)["checks"] = map[string]any{
+		"freshness": map[string]any{"statement": "MAX {{column}} FROM {{table}}"},
+	}
+	other := fixtureAdapter{manifest: validManifest(), probe: validProbe()}
+	other.manifest["id"] = "other"
+	other.probePayload(t)["name"] = "other"
+	root := fixtureRoot(t, map[string]fixtureAdapter{"demo": demo, "other": other})
+	doc, err := capabilities.Build(root)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if got := strings.Join(doc.Adapters[0].VerifiedChecks, ","); got != "table_exists,freshness" {
+		t.Errorf("demo verified_checks = %s, want table_exists,freshness", got)
+	}
+	rendered, err := capabilities.Render(doc)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if !strings.Contains(string(rendered), `"verified_checks": []`) {
+		t.Error("rendered document does not write an adapter that runs no built-in as an empty list")
 	}
 }
 

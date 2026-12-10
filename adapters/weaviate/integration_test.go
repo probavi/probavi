@@ -416,7 +416,7 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 				// seconds. That tests max() rather than "some instant
 				// came back".
 				admitsOnlyTheMaximum := config.Duration(time.Since(seedBase) + 90*time.Second)
-				results, err := checks.Run(ctx, []config.Check{
+				builtins := []config.Check{
 					{Builtin: config.CheckTableExists, Table: "Books"},
 					{Builtin: config.CheckTableExists, Table: "Nosuch"},
 					{Builtin: config.CheckRowCount, Table: "Books", Min: &min1},
@@ -425,9 +425,13 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 						MaxAge: admitsOnlyTheMaximum},
 					{Builtin: config.CheckFreshness, Table: "Books", Column: "ts",
 						MaxAge: config.Duration(time.Millisecond)},
-				}, deps)
+				}
+				results, err := checks.Run(ctx, builtins, deps)
 				if err != nil {
 					t.Fatalf("checks.Run: %v", err)
+				}
+				if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+					t.Error(herr)
 				}
 				// Each asked once so it must pass and once so it must
 				// fail: a check that cannot fail proves nothing.

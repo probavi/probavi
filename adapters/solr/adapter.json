@@ -16,6 +16,7 @@
       "baseline": true
     }
   ],
+  "verified_checks": [],
   "sources": {
     "solr_backup_tar": "A tar archive of one backup directory",
     "solr_backup": "One Collections API backup directory (`action=BACKUP`), holding a single collection",

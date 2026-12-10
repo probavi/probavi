@@ -230,7 +230,7 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			Target: checks.Target{User: res.Connection.User, Database: res.Connection.Database},
 		}
 		min1, tooMany := int64(1), int64(100)
-		results, err := checks.Run(ctx, []config.Check{
+		builtins := []config.Check{
 			{Builtin: config.CheckTableExists, Table: "ORDERS"},
 			// The name an operator would write by habit. Firebird folded the
 			// unquoted CREATE to ORDERS, so this one is a different table.
@@ -239,9 +239,13 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			{Builtin: config.CheckRowCount, Table: "ORDERS", Min: &tooMany},
 			{Builtin: config.CheckFreshness, Table: "ORDERS", Column: "CREATED_AT", MaxAge: config.Duration(time.Hour)},
 			{Builtin: config.CheckFreshness, Table: "ORDERS", Column: "CREATED_AT", MaxAge: config.Duration(time.Millisecond)},
-		}, deps)
+		}
+		results, err := checks.Run(ctx, builtins, deps)
 		if err != nil {
 			t.Fatalf("checks.Run: %v", err)
+		}
+		if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+			t.Error(herr)
 		}
 		for i, want := range []bool{true, false, true, false, true, false} {
 			if results[i].OK != want {

@@ -356,7 +356,7 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 		Target: checks.Target{User: res.Connection.User, Database: res.Connection.Database},
 		Now:    now,
 	}
-	results, err := checks.Run(ctx, []config.Check{
+	builtins := []config.Check{
 		{Name: "orders_exists", Builtin: config.CheckTableExists, Table: "orders"},
 		{Name: "orders_rows", Builtin: config.CheckRowCount, Table: "orders", Min: &four, Max: &four},
 		{Name: "orders_fresh", Builtin: config.CheckFreshness, Table: "orders", Column: "created_at",
@@ -365,9 +365,13 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 			MaxAge: config.Duration(time.Hour)},
 		{Name: "newest_sku", SQL: "SELECT sku FROM orders WHERE qty = 4", Expect: config.ScalarFromString("item-4")},
 		{Name: "missing_index", Builtin: config.CheckTableExists, Table: "nope"},
-	}, deps)
+	}
+	results, err := checks.Run(ctx, builtins, deps)
 	if err != nil {
 		t.Fatalf("checks.Run: %v", err)
+	}
+	if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+		t.Error(herr)
 	}
 	// The core labels results by kind and target, and runs them in order.
 	want := []bool{true, true, true, false, true, false}

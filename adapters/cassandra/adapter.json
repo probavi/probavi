@@ -21,6 +21,7 @@
       "supported_until": null
     }
   ],
+  "verified_checks": ["table_exists", "row_count", "freshness"],
   "sources": {
     "cassandra_snapshot_tar": "One tar archive (plain or gzip) of a collected snapshot, keyspaces at the root or under one wrapping directory",
     "cassandra_snapshot": "One collected snapshot tree: `<keyspace>/<table>/` holding each table's `snapshots/<tag>/` contents",

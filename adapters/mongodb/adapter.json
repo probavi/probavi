@@ -21,6 +21,7 @@
       "supported_until": "2029-10-31"
     }
   ],
+  "verified_checks": ["table_exists", "row_count", "freshness"],
   "sources": {
     "mongodump": "One mongodump archive, plain or gzip",
     "mongodump_dir": "A directory of mongodump archives; source.params.select picks which one is restored \u2014 newest by file time (the default), oldest, or random, because an archive carries no timestamp of its own",
