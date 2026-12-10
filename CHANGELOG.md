@@ -11,6 +11,26 @@ always called out explicitly.
 
 ## [Unreleased]
 
+### Changed
+
+- **What a sandbox provider "reads back" is now defined, and one reason
+  given for the isolation-class decision is withdrawn.**
+  `docs/sandbox-providers.md` §6.1's first rule — a provider reports what
+  it read back, never what it was asked for — now says what reading back
+  means: the runtime's own state once the sandbox exists, a pod as the
+  API server stores it after admission included, which a `LimitRange`
+  default or a mutating webhook can make differ from what the provider
+  wrote. The Kubernetes provider's applied limits are read exactly that
+  way, so nothing in any record changes.
+
+  §6.2 had argued that only docker could record an isolation class,
+  because a pod's `runtimeClassName` is read back out of the spec that
+  requested it. Under the rule as now written that is a read-back, so the
+  argument is withdrawn. The decision itself stands — a parameter naming
+  an isolation class is configuration, never evidence — on the reason that
+  remains: recording the class would be `probavi-evidence/4` for a
+  parameter nobody has asked for.
+
 ## [0.36.4] - 2026-11-24
 
 ### Changed
