@@ -20,6 +20,8 @@ import (
 
 	"github.com/probavi/probavi/internal/adapter"
 	"github.com/probavi/probavi/internal/capabilities"
+	"github.com/probavi/probavi/internal/checks"
+	"github.com/probavi/probavi/internal/config"
 	"github.com/probavi/probavi/internal/sandbox"
 	"github.com/probavi/probavi/internal/sandbox/docker"
 )
@@ -130,6 +132,8 @@ func TestEndToEndRestoreDrill(t *testing.T) {
 	if count := strings.TrimSpace(string(out.Stdout)); out.ExitCode != 0 || count != "1000" {
 		t.Fatalf("row count = %q (exit %d), want 1000 — the restore did not carry the data", count, out.ExitCode)
 	}
+
+	assertBuiltins(t, ctx, sbx, probe, res)
 
 	teardown, err := runner.Teardown(ctx, res.State, "completed", sbx)
 	if err != nil {
@@ -928,6 +932,64 @@ gosu postgres pg_ctl -D "$PGDATA" -w stop`
 	return strings.TrimSpace(string(target))
 }
 
+// assertBuiltins runs the three generating built-ins the way the core
+// runs them, through internal/checks against the probe-declared runner,
+// and holds the run to verified_checks in adapter.json. This adapter
+// declares no statement of its own (adapter protocol §6.1.1), so what
+// runs here is the core's composition — quoted identifiers, count(*),
+// max() over a timestamptz — and that composition is the claim the list
+// makes, on every image the version matrix restores from.
+//
+// Each check has a case that must pass and one that must fail. A statement
+// the engine refused would fail every case alike, which an assertion on the
+// verdict alone cannot tell from a working check, so the failures of
+// row_count and freshness are held to their own reasons: the count read and
+// compared against the bound, the instant read and compared against the
+// age. table_exists needs no such hold, because its two cases differ by the
+// table name alone and the passing one shows the statement is accepted.
+func assertBuiltins(t *testing.T, ctx context.Context, sbx *docker.Sandbox,
+	probe *adapter.ProbeResult, res *adapter.ProvisionResult) {
+	t.Helper()
+	deps := checks.Deps{
+		Exec:   sbx,
+		Runner: checks.Runner{Argv: probe.SQLRunner.Argv, Env: probe.SQLRunner.Env},
+		Target: checks.Target{User: res.Connection.User, Database: res.Connection.Database},
+	}
+	min1, tooMany := int64(1), int64(100000)
+	builtins := []config.Check{
+		{Builtin: config.CheckTableExists, Table: "orders"},
+		{Builtin: config.CheckTableExists, Table: "nosuch"},
+		{Builtin: config.CheckRowCount, Table: "orders", Min: &min1},
+		{Builtin: config.CheckRowCount, Table: "orders", Min: &tooMany},
+		// The fixture was written moments ago by this test, so it is inside
+		// an hour and outside a millisecond whatever the machine.
+		{Builtin: config.CheckFreshness, Table: "orders", Column: "created_at", MaxAge: config.Duration(time.Hour)},
+		{Builtin: config.CheckFreshness, Table: "orders", Column: "created_at", MaxAge: config.Duration(time.Millisecond)},
+	}
+	results, err := checks.Run(ctx, builtins, deps)
+	if err != nil {
+		t.Fatalf("checks.Run: %v", err)
+	}
+	if herr := capabilities.HoldVerifiedChecks(".", builtins, results); herr != nil {
+		t.Error(herr)
+	}
+	for i, want := range []bool{true, false, true, false, true, false} {
+		if results[i].OK != want {
+			t.Errorf("check %d (%s) = ok:%v detail:%q, want ok:%v",
+				i, results[i].Name, results[i].OK, results[i].Detail, want)
+		}
+	}
+	if !strings.Contains(results[3].Detail, "rows") {
+		t.Errorf("row_count detail = %q, want the count read and compared against the bound", results[3].Detail)
+	}
+	if results[4].NewestData == nil {
+		t.Errorf("freshness read no instant: %q — backup.newest_data_at would be null", results[4].Detail)
+	}
+	if strings.Contains(results[5].Detail, "unparseable") {
+		t.Errorf("freshness detail = %q, want the instant read and compared", results[5].Detail)
+	}
+}
+
 func makeFixture(t *testing.T, ctx context.Context, provider *docker.Provider, params map[string]string, dest string) {
 	t.Helper()
 	seed, err := provider.Create(ctx, params)
@@ -938,7 +1000,8 @@ func makeFixture(t *testing.T, ctx context.Context, provider *docker.Provider, p
 
 	awaitReady(t, ctx, seed)
 	dropPreinstalledExtensions(t, ctx, seed)
-	seedSQL := `CREATE TABLE orders (id bigserial PRIMARY KEY, total numeric(10,2) NOT NULL);
+	seedSQL := `CREATE TABLE orders (id bigserial PRIMARY KEY, total numeric(10,2) NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO orders (total) SELECT (random()*100)::numeric(10,2) FROM generate_series(1,1000);`
 	mustExec(t, ctx, seed, "psql", "-h", "127.0.0.1", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-c", seedSQL)
 	mustExec(t, ctx, seed, "pg_dump", "-h", "127.0.0.1", "-U", "postgres", "-Fc", "-f", "/tmp/fixture.dump", "postgres")
