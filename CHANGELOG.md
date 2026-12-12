@@ -24,10 +24,14 @@ always called out explicitly.
   also where a reader learns on which adapters a drill can be expected to
   fill that field.
 
-  Sixteen adapters list at least one kind today. The other sixteen list
-  none, postgres, mysql, mariadb, mssql and clickhouse among them: their
-  integration suites run none of the three, so nothing published may say
-  the built-ins work there until one does.
+  Seventeen adapters list at least one kind today. postgres lists all
+  three: it declares no statement of its own, so its suite runs the
+  core's own composition — quoted identifiers, `count(*)`, `max()` over a
+  `timestamptz` — and the version matrix runs that on every image the
+  adapter is verified against. The other fifteen list none, mysql,
+  mariadb, mssql and clickhouse among them: their integration suites run
+  none of the three, so nothing published may say the built-ins work
+  there until one does.
 
   The list is held in both directions. Each suite that runs a built-in
   calls `capabilities.HoldVerifiedChecks` on the same run, which fails on

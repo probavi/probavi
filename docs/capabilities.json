@@ -1030,7 +1030,11 @@
           "image": "postgis/postgis:17-3.5"
         }
       ],
-      "verified_checks": [],
+      "verified_checks": [
+        "table_exists",
+        "row_count",
+        "freshness"
+      ],
       "sources": [
         {
           "id": "barman",
