@@ -695,6 +695,9 @@ func TestFactsReadsWhatTheRuntimeRecorded(t *testing.T) {
 			assertPtr(t, "image_digest", got.ImageDigest, tc.wantImage)
 			assertInt(t, "memory_bytes", got.MemoryBytes, tc.wantMemory)
 			assertInt(t, "cpus_milli", got.CPUsMilli, tc.wantCPUsMilli)
+			if err := sandbox.HoldUnfilledFacts(Descriptor, got); err != nil {
+				t.Error(err)
+			}
 			if len(fake.responses) != 0 {
 				t.Errorf("%d scripted answers left unasked", len(fake.responses))
 			}
@@ -705,6 +708,20 @@ func TestFactsReadsWhatTheRuntimeRecorded(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestFactsHoldTheDescriptor: given an answer that carries every value,
+// Facts fills exactly what the descriptor declares, which is what
+// docs/capabilities.json publishes as this provider's facts.
+func TestFactsHoldTheDescriptor(t *testing.T) {
+	const config = "sha256:51489f9637fde08d12c64d067c32ea5eaaf23fc47ecc235ead5bf78eb3133b5b"
+	p, _ := testProvider(t,
+		response{stdout: config + "|redis:7.2.15|536870912|1500000000\n"},
+		response{stdout: `[{"Id":"` + config + `","RepoDigests":["redis@` + redisIndex + `"]}]`},
+	)
+	if err := sandbox.HoldFacts(Descriptor, (&Sandbox{id: "c1", p: p}).Facts(context.Background())); err != nil {
+		t.Error(err)
 	}
 }
 

@@ -868,8 +868,10 @@ func TestFactsReadsTheSliceRatherThanTheRequest(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p, _ := testProvider(t, response{stdout: tc.stdout, exit: tc.exit, err: tc.err})
 			got := (&Sandbox{name: "probavi-sbx-abc", p: p}).Facts(context.Background())
-			if got.ImageDigest != nil {
-				t.Errorf("image_digest = %q, want nil — a bare host runs from no image", *got.ImageDigest)
+			// The descriptor declares no image digest, because a bare host
+			// runs from no image: whatever the manager answers, none.
+			if err := sandbox.HoldUnfilledFacts(Descriptor, got); err != nil {
+				t.Error(err)
 			}
 			if tc.wantMemory == 0 && got.MemoryBytes != nil {
 				t.Errorf("memory_bytes = %d, want nil", *got.MemoryBytes)
@@ -882,5 +884,16 @@ func TestFactsReadsTheSliceRatherThanTheRequest(t *testing.T) {
 				t.Errorf("cpus_milli = %v, want %d", got.CPUsMilli, tc.wantCPU)
 			}
 		})
+	}
+}
+
+// TestFactsHoldTheDescriptor: given an answer that carries every value the
+// manager can give, Facts fills exactly what the descriptor declares, which
+// is what docs/capabilities.json publishes as this provider's facts.
+func TestFactsHoldTheDescriptor(t *testing.T) {
+	p, _ := testProvider(t, response{stdout: "CPUQuotaPerSecUSec=1.500000s\nMemoryMax=2147483648\n"})
+	got := (&Sandbox{name: "probavi-sbx-abc", p: p}).Facts(context.Background())
+	if err := sandbox.HoldFacts(Descriptor, got); err != nil {
+		t.Error(err)
 	}
 }

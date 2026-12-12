@@ -163,15 +163,19 @@ func TestK8sLifecycle(t *testing.T) {
 	}
 }
 
-// TestImageDigestIsTheRegistrys holds sandbox-providers.md §6.1 against
-// the registry itself: the digest the record carries must be the one the
-// image reference resolves to there, which for this multi-platform tag is
-// the index. It is also what keeps the CI kind step honest. A node that
+// TestFactsAreReadBack holds the descriptor's facts and
+// sandbox-providers.md §6.1 against a real pod. The sandbox is created with
+// both caps, so every fact the descriptor declares filled must come back,
+// and the limits must be the ones the API server stored.
+//
+// The image digest is held against the registry itself: it must be the one
+// the reference resolves to there, which for this multi-platform tag is the
+// index. That is also what keeps the CI kind step honest. A node that
 // received its image by import names a digest of the archive in the same
 // form, and the provider cannot tell the two apart, so this test fails
 // unless the node pulled the image from a registry holding Docker Hub's
 // index unchanged — which is how §6.1 says the suite must deliver it.
-func TestImageDigestIsTheRegistrys(t *testing.T) {
+func TestFactsAreReadBack(t *testing.T) {
 	requireCluster(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -180,7 +184,10 @@ func TestImageDigestIsTheRegistrys(t *testing.T) {
 		t.Fatalf("ask Docker Hub: %v", err)
 	}
 
-	sbx, err := New(nil).Create(ctx, idleParams())
+	params := idleParams()
+	params["memory"] = "256Mi"
+	params["cpus"] = "0.5"
+	sbx, err := New(nil).Create(ctx, params)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -192,13 +199,30 @@ func TestImageDigestIsTheRegistrys(t *testing.T) {
 		}
 	}()
 
-	got := sbx.Facts(ctx).ImageDigest
-	if got == nil {
-		t.Fatalf("image_digest = nil, want %s: the node holds %s by a registry digest", want, itImage)
+	facts := sbx.Facts(ctx)
+	if err := sandbox.HoldFacts(Descriptor, facts); err != nil {
+		t.Fatal(err)
 	}
-	if *got != want {
-		t.Errorf("image_digest = %s, want Docker Hub's %s — a digest no registry holds means the node imported its image rather than pulled it", *got, want)
+	// The hold above leaves none of the three nil while the descriptor
+	// declares all three filled; the guards keep a changed declaration a
+	// failure rather than a panic.
+	if facts.MemoryBytes == nil || *facts.MemoryBytes != 268435456 {
+		t.Errorf("memory_bytes = %s, want 268435456 for memory: 256Mi", shown(facts.MemoryBytes))
 	}
+	if facts.CPUsMilli == nil || *facts.CPUsMilli != 500 {
+		t.Errorf("cpus_milli = %s, want 500 for cpus: 0.5", shown(facts.CPUsMilli))
+	}
+	if facts.ImageDigest == nil || *facts.ImageDigest != want {
+		t.Errorf("image_digest = %s, want Docker Hub's %s — a digest no registry holds means the node imported its image rather than pulled it", shown(facts.ImageDigest), want)
+	}
+}
+
+// shown prints a fact the way a record would: its value, or null.
+func shown[T any](v *T) string {
+	if v == nil {
+		return "null"
+	}
+	return fmt.Sprint(*v)
 }
 
 // TestSweepOrphansReal verifies against a real cluster that the sweep

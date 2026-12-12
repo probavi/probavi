@@ -38,6 +38,27 @@ always called out explicitly.
   omits. The field is an addition within `probavi-capabilities/1`
   (`docs/capabilities.md` §2).
 
+- **`docs/capabilities.json` says which record facts each sandbox
+  provider fills.** `sandbox_providers[].facts` carries `image_digest`,
+  `memory_bytes` and `cpus_milli` — `sandbox.image_digest` and the two
+  members of `sandbox.resources` — and, unlike `verified_checks`, is exact
+  in both directions: `false` means every record the provider writes
+  carries null there, `true` means the provider reads the value back from
+  its runtime. A null in a record can therefore be read for what it is:
+  from a provider declaring `false`, *this provider cannot say*; from one
+  declaring `true`, *nothing was applied* or *the runtime did not answer
+  that time*. docker and Kubernetes fill all three; the bare host fills
+  both limits and never an image digest, because it runs from no image.
+
+  Each `Descriptor` declares its facts, and the provider's own tests hold
+  the declaration. Its unit tests run `sandbox.HoldUnfilledFacts` over
+  every answer they fabricate, which fails on a fact declared `false` that
+  came back with a value; its integration suite runs `sandbox.HoldFacts`
+  on a sandbox created with `memory` and `cpus` set, which also fails on a
+  fact declared `true` that came back null. A unit test fails a provider
+  whose unit tests or integration suite skip their hold. The field is an addition within
+  `probavi-capabilities/1` (`docs/capabilities.md` §2).
+
 ### Changed
 
 - **The docker sandbox provider records the image's registry digest in

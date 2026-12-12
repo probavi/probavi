@@ -1,6 +1,8 @@
 package registry_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -72,4 +74,47 @@ func TestIDsMatchDescriptors(t *testing.T) {
 			t.Errorf("IDs()[%d] = %q, want %q", i, ids[i], d.ID)
 		}
 	}
+}
+
+// TestProvidersHoldTheirFacts keeps the facts each descriptor declares
+// (docs/capabilities.md §4) tied to tests that would fail if Facts stopped
+// doing what the declaration says. A provider's unit tests must run
+// sandbox.HoldUnfilledFacts over the answers they fabricate, which holds
+// what no live run can — that a fact declared unfilled stays null whatever
+// the runtime answers — and its integration suite must run
+// sandbox.HoldFacts on a sandbox created with both caps. A provider that
+// calls neither publishes a declaration nothing checks.
+func TestProvidersHoldTheirFacts(t *testing.T) {
+	for _, d := range registry.Descriptors() {
+		unit, integration := readProviderTests(t, filepath.Join("..", d.ID))
+		if !strings.Contains(unit, "sandbox.HoldUnfilledFacts(") {
+			t.Errorf("provider %s: no unit test calls sandbox.HoldUnfilledFacts", d.ID)
+		}
+		if !strings.Contains(integration, "sandbox.HoldFacts(") {
+			t.Errorf("provider %s: its integration suite never calls sandbox.HoldFacts", d.ID)
+		}
+	}
+}
+
+// readProviderTests returns a provider package's test sources, those behind
+// the integration build tag apart from the rest.
+func readProviderTests(t *testing.T, dir string) (unit, integration string) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no test files in %s: %v", dir, err)
+	}
+	var u, i strings.Builder
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("read %s: %v", f, err)
+		}
+		if strings.HasPrefix(string(src), "//go:build integration") {
+			i.Write(src)
+		} else {
+			u.Write(src)
+		}
+	}
+	return u.String(), i.String()
 }

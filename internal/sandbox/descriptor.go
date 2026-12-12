@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -57,6 +58,19 @@ type Isolation struct {
 	ExternalBackstop string
 }
 
+// FilledFacts declares, fact by fact, whether a provider fills it
+// (sandbox-providers.md §6.1, published as sandbox_providers[].facts).
+// False is a promise that every record the provider writes carries null
+// there. True is a promise that the provider reads the value back from its
+// runtime after creating the sandbox — not that every record carries one:
+// null stays an acceptable answer from any provider, and what the
+// declaration settles is which of the two a null means.
+type FilledFacts struct {
+	ImageDigest bool
+	MemoryBytes bool
+	CPUsMilli   bool
+}
+
 // Descriptor is a sandbox provider's self-description.
 type Descriptor struct {
 	// ID is the drill-config provider name.
@@ -71,6 +85,10 @@ type Descriptor struct {
 	Isolation Isolation
 	// Constraints are the operational preconditions an operator must meet.
 	Constraints []string
+	// Facts declares which of the sandbox-providers.md §6.1 facts the
+	// provider puts into a record. HoldUnfilledFacts and HoldFacts are how
+	// its tests keep the declaration and its Facts method in step.
+	Facts FilledFacts
 	// VerifiedAgainst names the environments this repository's test suite
 	// exercises the provider against.
 	VerifiedAgainst []string
@@ -119,4 +137,64 @@ func (d Descriptor) UnknownParamError(key string) error {
 func (d Descriptor) UnhandledParamError(key string) error {
 	return fmt.Errorf("%w: %s sandbox param %q is declared but not implemented",
 		ErrInvalidParams, d.ID, key)
+}
+
+// ErrFactsDisagree is wrapped by the two holds below when what a provider's
+// Facts returned contradicts what its descriptor declares.
+var ErrFactsDisagree = errors.New("facts disagree with the descriptor")
+
+// HoldUnfilledFacts fails on a fact the descriptor declares unfilled that
+// came back with a value. It holds whatever the runtime answered, which is
+// what lets a provider's unit tests run it over every answer they
+// fabricate — the half of the declaration no integration run could prove,
+// since a value that never appears there may still appear elsewhere.
+func HoldUnfilledFacts(d Descriptor, got Facts) error {
+	var errs []error
+	for _, f := range factsOf(d.Facts, got) {
+		if !f.declared && f.present {
+			errs = append(errs, fmt.Errorf("%s is declared unfilled and came back with a value", f.name))
+		}
+	}
+	return factsError(d.ID, errs)
+}
+
+// HoldFacts holds the declaration in both directions: a fact declared
+// unfilled is absent, and one declared filled is present. It is for a run
+// in which every filled fact has an answer — an integration suite that
+// created the sandbox with memory and cpus set, or a unit test whose
+// fabricated answer carries every value — and nowhere else, because in a
+// drill a null from a filled fact is an acceptable answer.
+func HoldFacts(d Descriptor, got Facts) error {
+	var errs []error
+	for _, f := range factsOf(d.Facts, got) {
+		switch {
+		case !f.declared && f.present:
+			errs = append(errs, fmt.Errorf("%s is declared unfilled and came back with a value", f.name))
+		case f.declared && !f.present:
+			errs = append(errs, fmt.Errorf("%s is declared filled and came back null", f.name))
+		}
+	}
+	return factsError(d.ID, errs)
+}
+
+type factHeld struct {
+	name              string
+	declared, present bool
+}
+
+// factsOf pairs each declaration with its answer, under the names the
+// capabilities manifest and the evidence record give them.
+func factsOf(declared FilledFacts, got Facts) []factHeld {
+	return []factHeld{
+		{"image_digest", declared.ImageDigest, got.ImageDigest != nil},
+		{"memory_bytes", declared.MemoryBytes, got.MemoryBytes != nil},
+		{"cpus_milli", declared.CPUsMilli, got.CPUsMilli != nil},
+	}
+}
+
+func factsError(provider string, errs []error) error {
+	if len(errs) == 0 {
+		return nil
+	}
+	return fmt.Errorf("sandbox provider %s: %w: %w", provider, ErrFactsDisagree, errors.Join(errs...))
 }

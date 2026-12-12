@@ -1681,6 +1681,11 @@
         "orphan_sweep": "host- and pid-scoped labels, swept at drill start",
         "external_backstop": null
       },
+      "facts": {
+        "image_digest": true,
+        "memory_bytes": true,
+        "cpus_milli": true
+      },
       "constraints": [
         "Requires a reachable Docker daemon; the docker CLI is driven directly, never the SDK.",
         "Remote daemons work unchanged through the CLI's native SSH transport (DOCKER_HOST=ssh://user@host). The endpoint stays in the environment: sandbox params are recorded verbatim in signed evidence, and connection details must never appear there.",
@@ -1744,6 +1749,11 @@
         "orphan_sweep": "host- and pid-scoped labels, swept at drill start",
         "external_backstop": "cluster-side: activeDeadlineSeconds 7200 then TTL 600s, so a sandbox dies even if the drill host does"
       },
+      "facts": {
+        "image_digest": true,
+        "memory_bytes": true,
+        "cpus_milli": true
+      },
       "constraints": [
         "Requires a working kubectl context with rights to create, exec into, and delete Jobs in the target namespace; the kubectl CLI is driven directly, never client-go.",
         "Network isolation is the cluster's job: the pod carries the sandbox label so a NetworkPolicy can select it. There is no pod-level equivalent of the docker provider's --network none.",
@@ -1786,6 +1796,11 @@
         "forced_teardown": true,
         "orphan_sweep": "host-scoped owner markers under the workspace root, swept at drill start",
         "external_backstop": "target-side transient systemd timer stops the slice and removes the workspace 7200s after creation, so restored data does not outlive a vanished drill host"
+      },
+      "facts": {
+        "image_digest": false,
+        "memory_bytes": true,
+        "cpus_milli": true
       },
       "constraints": [
         "No container isolation. A dedicated target host is a premise of this provider, not a recommendation, and the drill host itself is never an acceptable target: it holds the signing key and the evidence log, and this provider puts restored production data beside them with no boundary between the two (sandbox-providers.md §4.1).",

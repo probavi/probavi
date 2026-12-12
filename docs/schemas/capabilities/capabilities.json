@@ -208,12 +208,23 @@
             ],
             "additionalProperties": false
           },
+          "facts": {
+            "type": "object",
+            "description": "Which sandbox-providers.md §6.1 facts the provider puts into a record, exact in both directions: false means every record it writes carries null there, true means it reads the value back from its runtime (capabilities.md §3).",
+            "properties": {
+              "image_digest": { "type": "boolean" },
+              "memory_bytes": { "type": "boolean" },
+              "cpus_milli": { "type": "boolean" }
+            },
+            "required": ["image_digest", "memory_bytes", "cpus_milli"],
+            "additionalProperties": false
+          },
           "constraints": { "type": "array", "items": { "type": "string", "minLength": 1 } },
           "verified_against": { "type": "array", "items": { "type": "string", "minLength": 1 } },
           "docs": { "$ref": "#/$defs/nullableRepoPath" }
         },
         "required": [
-          "id", "name", "status", "params", "isolation",
+          "id", "name", "status", "params", "isolation", "facts",
           "constraints", "verified_against", "docs"
         ],
         "additionalProperties": false
