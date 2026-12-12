@@ -79,4 +79,4 @@ jobs:
         # a separate transport question.
         run: |
           go test -race -tags integration -v ./internal/sandbox/docker/... \
-            -run 'TestDockerLifecycle|TestSweepOrphansReal|TestResourceCapsApply'
+            -run 'TestDockerLifecycle|TestSweepOrphansReal|TestResourceCapsApply|TestImageDigestIsTheRegistrys'
