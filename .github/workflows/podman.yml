@@ -22,6 +22,7 @@ on:
       - '.github/workflows/podman.yml'
       - 'internal/sandbox/docker/**'
       - 'internal/sandbox/cli/**'
+      - 'internal/sandbox/hubtest/**'
       - 'packaging/aur/PKGBUILD.tmpl'
       - 'packaging/nfpm/probavi.yaml.tmpl'
 

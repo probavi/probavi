@@ -127,39 +127,51 @@ jobs:
       - name: set up kind cluster (k8s sandbox provider)
         # kind is installed like every other Go tool — pinned version,
         # verified by the module checksum database. kubectl ships with the
-        # runner image. postgres:16 is preloaded into the node so the k8s
-        # tests never pull through the cluster; the pod spec sets no
-        # imagePullPolicy and the tag is not :latest, so an image already
-        # in the node's CRI is used as it is.
+        # runner image.
         #
-        # The import is kind's own command with one flag removed, rather
-        # than `kind load docker-image`. That subcommand is `docker save`
-        # piped into `ctr images import --all-platforms …`, and when the
-        # host's Docker keeps its images in a containerd store the archive
-        # is an OCI index whose other platforms' manifests are not present:
-        # the import then fails with "ctr: content digest sha256:… not
-        # found", measured on the ubuntu-26.04 runner. Without
-        # --all-platforms, ctr resolves the node's own platform and ignores
-        # the manifests that are not there: measured against an
-        # index-shaped archive, it resolved the index and exactly one
-        # vnd.oci.image.manifest.v1+json, never looking at the index's
-        # other descriptors. The crictl listing at the end is the
-        # assertion — a silent no-op fails here rather than in a test.
+        # The node pulls postgres:16 from a registry, because what it records
+        # depends on how the image arrived (docs/sandbox-providers.md §6.1).
+        # A node that pulled names the digest the tag resolved to, Docker
+        # Hub's index; a node that imported an archive, which is what
+        # `kind load` and `ctr images import` do, names a digest of the
+        # archive in the same form, held by no registry and indistinguishable
+        # from a real one. The Kubernetes suite compares the provider's answer
+        # with Docker Hub's, so this step decides whether it can pass.
         #
-        # The pin is not the fix: kind v0.33.0 issues the same ctr command
-        # as the pinned v0.32.0 (read in its source), and `docker save` has
-        # no platform flag to narrow what it writes. Pulling inside the node
-        # instead would make the step depend on the node's own egress, which
-        # nothing else here needs.
+        # The registry is a container on kind's network, and the node's
+        # containerd is pointed at it for docker.io with no fallback, so the
+        # pod spec keeps its plain postgres:16 and the node records it as
+        # docker.io/library/postgres, exactly as a cluster pulling from Docker
+        # Hub would — while needing no egress of its own. `imagetools create`
+        # copies the index digest-identically, and copies every platform to
+        # do it (1.1 GB for postgres:16, measured 2026-12-12): an index with
+        # one platform is a different index, with a different digest. The
+        # pull happens here rather than in a test, and the step ends by
+        # checking the node holds Docker Hub's index under the name a pod
+        # resolves.
         run: |
           go install sigs.k8s.io/kind@v0.32.0
-          kind create cluster --name probavi-it --wait 120s
-          docker pull -q postgres:16
-          docker save postgres:16 -o /tmp/probavi-it-postgres16.tar
-          docker exec -i probavi-it-control-plane \
-            ctr --namespace=k8s.io images import --digests --snapshotter=overlayfs - \
-            < /tmp/probavi-it-postgres16.tar
-          docker exec probavi-it-control-plane crictl images | grep postgres
+          docker run -d --name probavi-it-registry -p 127.0.0.1:5001:5000 registry:3
+          kind create cluster --name probavi-it --wait 120s --config - <<'KIND'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          containerdConfigPatches:
+            - |-
+              [plugins."io.containerd.grpc.v1.cri".registry]
+                config_path = "/etc/containerd/certs.d"
+          KIND
+          docker network connect kind probavi-it-registry
+          docker buildx imagetools create --tag localhost:5001/library/postgres:16 postgres:16
+          docker exec probavi-it-control-plane mkdir -p /etc/containerd/certs.d/docker.io
+          printf 'server = "http://probavi-it-registry:5000"\n' |
+            docker exec -i probavi-it-control-plane cp /dev/stdin /etc/containerd/certs.d/docker.io/hosts.toml
+          docker exec probavi-it-control-plane crictl pull postgres:16
+          index=$(docker buildx imagetools inspect postgres:16 --format '{{json .Manifest.Digest}}' | tr -d '"')
+          echo "Docker Hub names postgres:16 as $index"
+          # An empty answer would let the grep below match any digest.
+          echo "$index" | grep -Eqx 'sha256:[0-9a-f]{64}'
+          docker exec probavi-it-control-plane crictl inspecti postgres:16 |
+            grep -F "\"docker.io/library/postgres@$index\""
       - name: set up ssh loopback (remote docker over ssh)
         # The remote-docker test drives the daemon through the docker CLI's
         # native SSH transport, looped back to this runner: key-based ssh to

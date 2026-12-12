@@ -684,9 +684,12 @@ func (s *Sandbox) Facts(ctx context.Context) sandbox.Facts {
 }
 
 // imageDigestOrNil extracts the digest from a container status's imageID,
-// which the kubelet writes as "<repo>@sha256:<hex>" for an image it pulled
-// by digest and may write without one for an image loaded locally. Only
-// the published form is recorded; anything else records nothing.
+// which the kubelet writes as "<repo>@sha256:<hex>": for a pulled image,
+// the digest the reference resolved to in its registry. An image imported
+// into the node is written the same way, naming a digest of the archive
+// instead, and nothing here can tell the two apart — the residual
+// sandbox-providers.md §6.1 states. Only the published form is recorded;
+// anything else records nothing.
 func imageDigestOrNil(imageID string) *string {
 	_, digest, found := strings.Cut(imageID, "@")
 	if !found || !imageDigestPattern.MatchString(digest) {
