@@ -11,6 +11,8 @@ always called out explicitly.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-12
+
 ### Added
 
 - **`docs/capabilities.json` says which built-in checks each adapter is
@@ -7614,7 +7616,8 @@ First tagged release. Everything below is new.
 - `probavi version`: prints the binary version and the contract versions
   the build speaks.
 
-[Unreleased]: https://github.com/probavi/probavi/compare/v0.36.4...HEAD
+[Unreleased]: https://github.com/probavi/probavi/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/probavi/probavi/compare/v0.36.4...v0.37.0
 [0.36.4]: https://github.com/probavi/probavi/compare/v0.36.3...v0.36.4
 [0.36.3]: https://github.com/probavi/probavi/compare/v0.36.2...v0.36.3
 [0.36.2]: https://github.com/probavi/probavi/compare/v0.36.1...v0.36.2
