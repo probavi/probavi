@@ -155,6 +155,9 @@ var Descriptor = sandbox.Descriptor{
 		"Per-command environment values reach the command through stdin, never the remote command line: ssh has no environment channel independent of the target's AcceptEnv, and a value in argv would be readable from the process list on both hosts.",
 		"The target is named by the " + EnvTarget + " environment variable only, never in drill config: sandbox params are recorded verbatim in signed evidence, and connection details must never appear there.",
 	},
+	// Both limits as the manager holds the slice. No image digest, ever: a
+	// bare host runs from no image (Facts).
+	Facts:           sandbox.FilledFacts{MemoryBytes: true, CPUsMilli: true},
 	VerifiedAgainst: []string{"systemd host over the OpenSSH CLI (CI integration suite)"},
 	Docs:            "docs/sandbox-bare-host.md",
 }

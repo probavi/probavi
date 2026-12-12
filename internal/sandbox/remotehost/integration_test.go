@@ -110,8 +110,8 @@ func TestRemoteHostLifecycle(t *testing.T) {
 	if facts.CPUsMilli == nil || *facts.CPUsMilli != 1000 {
 		t.Errorf("facts.cpus_milli = %v, want 1000 for cpus: \"1\"", facts.CPUsMilli)
 	}
-	if facts.ImageDigest != nil {
-		t.Errorf("facts.image_digest = %q, want nil — a bare host runs from no image", *facts.ImageDigest)
+	if err := sandbox.HoldFacts(Descriptor, facts); err != nil {
+		t.Error(err)
 	}
 
 	// Exec: stdin roundtrip, environment, working directory, user, exit

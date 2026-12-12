@@ -459,9 +459,11 @@ What a provider ships with, all of it in the same pull request:
   which §6.1 facts it fills, the constraints an operator must meet, and
   what CI verified it against;
 - unit tests through an injected runner, on the scale the shipped
-  providers set;
+  providers set, running `sandbox.HoldUnfilledFacts` over the answers
+  they fabricate (§6.1);
 - an integration suite against the real runtime, behind the `integration`
-  build tag, plus its setup in the pull-request workflow;
+  build tag, plus its setup in the pull-request workflow, running
+  `sandbox.HoldFacts` on a sandbox created with `memory` and `cpus` set;
 - `go generate ./...` in the same commit, so `docs/capabilities.json`
   states the new surface;
 - a design document of its own where the provider's model differs enough

@@ -178,11 +178,16 @@ func buildProviders(root string, descriptors []sandbox.Descriptor) ([]SandboxPro
 			return nil, err
 		}
 		providers = append(providers, SandboxProvider{
-			ID:              d.ID,
-			Name:            d.Name,
-			Status:          d.Status,
-			Params:          buildParams(d.Params),
-			Isolation:       buildIsolation(d.Isolation),
+			ID:        d.ID,
+			Name:      d.Name,
+			Status:    d.Status,
+			Params:    buildParams(d.Params),
+			Isolation: buildIsolation(d.Isolation),
+			Facts: ProviderFacts{
+				ImageDigest: d.Facts.ImageDigest,
+				MemoryBytes: d.Facts.MemoryBytes,
+				CPUsMilli:   d.Facts.CPUsMilli,
+			},
 			Constraints:     d.Constraints,
 			VerifiedAgainst: d.VerifiedAgainst,
 			Docs:            nullable(d.Docs),

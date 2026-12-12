@@ -291,6 +291,15 @@ func TestResourceCapsApply(t *testing.T) {
 		_ = sbx.Destroy(dctx)
 	}()
 
+	// Every fact the descriptor declares filled comes back, and none it
+	// declares unfilled does: this sandbox was created with both caps, so
+	// a null here is the declaration failing, not an absence (§6.1). It is
+	// held before the cgroup read below, which a host with another layout
+	// skips.
+	if err := sandbox.HoldFacts(Descriptor, sbx.Facts(ctx)); err != nil {
+		t.Error(err)
+	}
+
 	res, err := sbx.Exec(ctx, sandbox.ExecRequest{
 		Argv: []string{"sh", "-c", "cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max"},
 	})

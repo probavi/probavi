@@ -133,6 +133,7 @@ type SandboxProvider struct {
 	Status          string          `json:"status"`
 	Params          []ProviderParam `json:"params"`
 	Isolation       Isolation       `json:"isolation"`
+	Facts           ProviderFacts   `json:"facts"`
 	Constraints     []string        `json:"constraints"`
 	VerifiedAgainst []string        `json:"verified_against"`
 	Docs            *string         `json:"docs"`
@@ -144,6 +145,15 @@ type ProviderParam struct {
 	Required bool    `json:"required"`
 	Default  *string `json:"default"`
 	Doc      string  `json:"doc"`
+}
+
+// ProviderFacts says which sandbox-providers.md §6.1 facts a provider
+// puts into a record, under the names the record gives them
+// (capabilities.md §3).
+type ProviderFacts struct {
+	ImageDigest bool `json:"image_digest"`
+	MemoryBytes bool `json:"memory_bytes"`
+	CPUsMilli   bool `json:"cpus_milli"`
 }
 
 // Isolation states a provider's containment properties.

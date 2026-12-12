@@ -94,6 +94,9 @@ var Descriptor = sandbox.Descriptor{
 		"The pod runs with no service-account token, no service links, and the RuntimeDefault seccomp profile.",
 		"Per-command environment values reach the command through stdin, never the command line: kubectl exec has no environment flag, and a value in argv would be readable from the process list on the drill host and inside the pod. Requires sh in the image, as put_file already does.",
 	},
+	// The image by the digest the kubelet recorded, and both limits as the
+	// API server stores the pod (Facts).
+	Facts:           sandbox.FilledFacts{ImageDigest: true, MemoryBytes: true, CPUsMilli: true},
 	VerifiedAgainst: []string{"kind cluster (CI integration suite)"},
 }
 

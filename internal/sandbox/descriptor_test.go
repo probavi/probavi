@@ -102,3 +102,61 @@ func TestUnhandledParamError(t *testing.T) {
 		t.Errorf("error %q does not explain the defect", err)
 	}
 }
+
+// TestHoldFactsBothWays drives the two holds with every way an answer can
+// stand against a declaration. HoldUnfilledFacts objects only to a value
+// where the declaration promised none; HoldFacts objects to that and to a
+// null where it promised one.
+func TestHoldFactsBothWays(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("ab", 32)
+	n := int64(1)
+	everything := sandbox.Facts{ImageDigest: &digest, MemoryBytes: &n, CPUsMilli: &n}
+	limitsOnly := sandbox.Facts{MemoryBytes: &n, CPUsMilli: &n}
+	bareHost := sandbox.FilledFacts{MemoryBytes: true, CPUsMilli: true}
+	all := sandbox.FilledFacts{ImageDigest: true, MemoryBytes: true, CPUsMilli: true}
+	tests := []struct {
+		name         string
+		declared     sandbox.FilledFacts
+		got          sandbox.Facts
+		wantUnfilled string
+		wantBoth     string
+	}{
+		{"every filled fact answered", all, everything, "", ""},
+		{"a provider that fills none, answering none", sandbox.FilledFacts{}, sandbox.Facts{}, "", ""},
+		{"an unfilled fact absent, the rest answered", bareHost, limitsOnly, "", ""},
+		{"an unfilled fact with a value", bareHost, everything,
+			"image_digest is declared unfilled and came back with a value",
+			"image_digest is declared unfilled and came back with a value"},
+		{"a filled fact null", all, limitsOnly, "", "image_digest is declared filled and came back null"},
+		{"filled limits null", bareHost, sandbox.Facts{}, "",
+			"memory_bytes is declared filled and came back null\ncpus_milli is declared filled and came back null"},
+		{"memory alone missing", all, sandbox.Facts{ImageDigest: &digest, CPUsMilli: &n}, "", "memory_bytes is declared filled and came back null"},
+		{"cpus alone missing", all, sandbox.Facts{ImageDigest: &digest, MemoryBytes: &n}, "", "cpus_milli is declared filled and came back null"},
+		{"unfilled limits with values", sandbox.FilledFacts{ImageDigest: true}, everything,
+			"memory_bytes is declared unfilled and came back with a value\ncpus_milli is declared unfilled and came back with a value",
+			"memory_bytes is declared unfilled and came back with a value\ncpus_milli is declared unfilled and came back with a value"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d := sandbox.Descriptor{ID: "demo", Facts: tc.declared}
+			assertHold(t, "HoldUnfilledFacts", sandbox.HoldUnfilledFacts(d, tc.got), tc.wantUnfilled)
+			assertHold(t, "HoldFacts", sandbox.HoldFacts(d, tc.got), tc.wantBoth)
+		})
+	}
+}
+
+func assertHold(t *testing.T, hold string, err error, want string) {
+	t.Helper()
+	if want == "" {
+		if err != nil {
+			t.Errorf("%s: %v, want no disagreement", hold, err)
+		}
+		return
+	}
+	if !errors.Is(err, sandbox.ErrFactsDisagree) {
+		t.Fatalf("%s: %v, want ErrFactsDisagree", hold, err)
+	}
+	if wantMsg := "sandbox provider demo: facts disagree with the descriptor: " + want; err.Error() != wantMsg {
+		t.Errorf("%s:\n got  %q\n want %q", hold, err.Error(), wantMsg)
+	}
+}

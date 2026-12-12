@@ -801,7 +801,22 @@ func TestFactsReadsThePodRatherThanTheRequest(t *testing.T) {
 			checkStrPtr(t, "image_digest", got.ImageDigest, tc.wantImage)
 			checkIntPtr(t, "memory_bytes", got.MemoryBytes, tc.wantMemory)
 			checkIntPtr(t, "cpus_milli", got.CPUsMilli, tc.wantCPU)
+			if err := sandbox.HoldUnfilledFacts(Descriptor, got); err != nil {
+				t.Error(err)
+			}
 		})
+	}
+}
+
+// TestFactsHoldTheDescriptor: given an answer that carries every value,
+// Facts fills exactly what the descriptor declares, which is what
+// docs/capabilities.json publishes as this provider's facts.
+func TestFactsHoldTheDescriptor(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("7a", 32)
+	p, _ := testProvider(t, response{stdout: "docker.io/library/postgres@" + digest + " 2Gi 1500m"})
+	got := (&Sandbox{job: "j", pod: "p", namespace: "n", p: p}).Facts(context.Background())
+	if err := sandbox.HoldFacts(Descriptor, got); err != nil {
+		t.Error(err)
 	}
 }
 

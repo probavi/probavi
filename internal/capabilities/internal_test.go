@@ -140,6 +140,29 @@ func TestBuildProvidersRejectsBadEntries(t *testing.T) {
 	}
 }
 
+// TestBuildProvidersPublishesTheirFacts: each declaration reaches its own
+// member. Every combination is distinct, so a member wired to its
+// neighbour's declaration publishes a wrong answer in at least one row.
+func TestBuildProvidersPublishesTheirFacts(t *testing.T) {
+	for _, declared := range []sandbox.FilledFacts{
+		{ImageDigest: true},
+		{MemoryBytes: true},
+		{CPUsMilli: true},
+		{MemoryBytes: true, CPUsMilli: true},
+		{ImageDigest: true, MemoryBytes: true, CPUsMilli: true},
+		{},
+	} {
+		got, err := buildProviders(t.TempDir(), []sandbox.Descriptor{{ID: "demo", Status: StatusExperimental, Facts: declared}})
+		if err != nil {
+			t.Fatalf("buildProviders: %v", err)
+		}
+		want := ProviderFacts{ImageDigest: declared.ImageDigest, MemoryBytes: declared.MemoryBytes, CPUsMilli: declared.CPUsMilli}
+		if got[0].Facts != want {
+			t.Errorf("declared %+v, published %+v", declared, got[0].Facts)
+		}
+	}
+}
+
 func TestBuildCommandsRejectsBadEntries(t *testing.T) {
 	root := t.TempDir()
 	cases := []struct {

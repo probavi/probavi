@@ -86,6 +86,9 @@ var Descriptor = sandbox.Descriptor{
 		"Publishing ports is not expressible: the provider never emits -p.",
 		"Podman answers this provider through its docker-compatible CLI, which is what the packaged podman-docker suggestion installs. CI runs the provider suite against it rootless, on cgroup v2 with the systemd cgroup manager, where --memory and --cpus apply as they do under docker; a host without that delegation is outside what is measured. Image references resolve differently, and that is the host's podman configuration rather than the provider: docker resolves an unqualified reference against Docker Hub, while podman takes it from an image already in its store, a short-name alias or a lone unqualified-search registry, and refuses the sandbox both on a host configured with none of those and on one listing several search registries under enforcing short-name mode, where podman would prompt and a drill has no terminal (measured). Spelling the registry out avoids the question; the provider passes image verbatim, because rewriting it would put a reference into the signed record that the drill was never asked for. What is verified is the provider, not every adapter: engine images are exercised under docker only.",
 	},
+	// The image by its registry digest, and both limits as the daemon
+	// holds them (Facts).
+	Facts: sandbox.FilledFacts{ImageDigest: true, MemoryBytes: true, CPUsMilli: true},
 	VerifiedAgainst: []string{
 		"local Docker daemon (CI integration suite)",
 		"remote daemon over the docker CLI SSH transport (CI integration suite)",
