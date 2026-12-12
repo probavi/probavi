@@ -18,6 +18,7 @@ import (
 
 	"github.com/probavi/probavi/internal/adapter"
 	"github.com/probavi/probavi/internal/sandbox"
+	"github.com/probavi/probavi/internal/sandbox/hubtest"
 )
 
 // itImage is used for every integration sandbox: with the default
@@ -159,6 +160,44 @@ func TestK8sLifecycle(t *testing.T) {
 	out, err := exec.CommandContext(ctx, "kubectl", "get", "job", "-n", sbx.namespace, sbx.job).CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "not found") {
 		t.Errorf("job still exists after Destroy: %v: %s", err, out)
+	}
+}
+
+// TestImageDigestIsTheRegistrys holds sandbox-providers.md §6.1 against
+// the registry itself: the digest the record carries must be the one the
+// image reference resolves to there, which for this multi-platform tag is
+// the index. It is also what keeps the CI kind step honest. A node that
+// received its image by import names a digest of the archive in the same
+// form, and the provider cannot tell the two apart, so this test fails
+// unless the node pulled the image from a registry holding Docker Hub's
+// index unchanged — which is how §6.1 says the suite must deliver it.
+func TestImageDigestIsTheRegistrys(t *testing.T) {
+	requireCluster(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	want, err := hubtest.Digest(ctx, itImage)
+	if err != nil {
+		t.Fatalf("ask Docker Hub: %v", err)
+	}
+
+	sbx, err := New(nil).Create(ctx, idleParams())
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	defer func() {
+		dctx, dcancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer dcancel()
+		if err := sbx.Destroy(dctx); err != nil {
+			t.Errorf("Destroy: %v", err)
+		}
+	}()
+
+	got := sbx.Facts(ctx).ImageDigest
+	if got == nil {
+		t.Fatalf("image_digest = nil, want %s: the node holds %s by a registry digest", want, itImage)
+	}
+	if *got != want {
+		t.Errorf("image_digest = %s, want Docker Hub's %s — a digest no registry holds means the node imported its image rather than pulled it", *got, want)
 	}
 }
 

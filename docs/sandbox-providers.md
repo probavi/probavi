@@ -328,7 +328,8 @@ cannot tell that value from a registry digest and reports it, so an
 operator who loads images by import gets digests no registry holds. The
 Kubernetes integration suite therefore delivers its image through a
 registry, so that the value CI observes is the one a cluster that pulls
-would record.
+would record, and compares that value with Docker Hub's — which is what
+fails if the image ever arrives by import again.
 
 The docker provider meets the same residual by two other roads, measured
 2026-12-12. An image built locally is listed in `RepoDigests` under a

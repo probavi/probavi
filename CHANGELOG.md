@@ -65,6 +65,21 @@ always called out explicitly.
   The integration suite compares the provider's answer with Docker Hub's,
   under docker and under podman.
 
+- **The kind node in CI pulls its image from a registry, and the
+  Kubernetes suite checks the digest it records.** The integration job
+  used to import postgres:16 into the node from a `docker save` archive,
+  and a node that imports names a digest of the archive — the residual
+  `docs/sandbox-providers.md` §6.1 states — so the value the Kubernetes
+  provider recorded in CI was one no registry holds. The step now copies
+  the image into a registry container on kind's network with
+  `docker buildx imagetools create`, which keeps the index digest, and
+  points the node's containerd at it for docker.io with no fallback; the
+  node records Docker Hub's index, as a cluster that pulls does. A new
+  test compares the provider's answer with Docker Hub's, and fails with
+  the archive digest if the image is ever imported again. The copy carries
+  every platform of postgres:16, 1.1 GB, because an index with one
+  platform is a different index.
+
 - **What a sandbox provider "reads back" is now defined, and one reason
   given for the isolation-class decision is withdrawn.**
   `docs/sandbox-providers.md` §6.1's first rule — a provider reports what
