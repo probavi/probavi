@@ -40,6 +40,31 @@ always called out explicitly.
 
 ### Changed
 
+- **The docker sandbox provider records the image's registry digest in
+  `sandbox.image_digest`.** It used to record the container's image id,
+  which names one image three ways: the configuration digest on docker's
+  classic image store, the index digest on its containerd image store,
+  and under podman a bare hex the provider discarded, leaving null. It now
+  reads the image's `RepoDigests` and reports the digest the image
+  reference resolved to in its registry — the index, for a multi-platform
+  tag — which is what `docs/sandbox-providers.md` §6.1 has asked of every
+  provider since 2026-12-10, and what a Kubernetes node that pulls the
+  image records. A drill on a classic store or under podman therefore
+  records a different value than before for the same image, and one a
+  registry can look up. Records already signed are unchanged and remain
+  conforming; `env.probavi_version` says which rule wrote them.
+
+  The record is null where the runtime cannot say which digest the
+  reference resolved to: an image with no registry digest (built or
+  loaded locally) on the classic store; a classic store holding several
+  digests in the reference's repository, which a tag pulled after its
+  platform manifest leaves; and a reference that names a different image
+  by the time it is asked about. The residual §6.1 states is reported
+  rather than filtered: a local build on the containerd store or under
+  podman, and a podman `load`, come back under a digest no registry holds.
+  The integration suite compares the provider's answer with Docker Hub's,
+  under docker and under podman.
+
 - **What a sandbox provider "reads back" is now defined, and one reason
   given for the isolation-class decision is withdrawn.**
   `docs/sandbox-providers.md` §6.1's first rule — a provider reports what

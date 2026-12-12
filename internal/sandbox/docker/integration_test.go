@@ -6,6 +6,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -314,4 +318,118 @@ func TestResourceCapsApply(t *testing.T) {
 	if quota, period := lines[1], lines[2]; quota+" "+period != "50000 100000" {
 		t.Errorf("cpu.max = %s %s, want 50000 100000", quota, period)
 	}
+}
+
+// TestImageDigestIsTheRegistrys holds sandbox-providers.md §6.1 against
+// the registry itself: the digest the record carries must be the one the
+// image reference resolves to there, which for this multi-platform tag is
+// the index. The registry is asked over HTTP, sharing nothing with the
+// runtime under test, because every runtime measured on 2026-12-12 held a
+// sha256 for this image that was the wrong one to record — a configuration
+// digest, or a platform manifest beside the index. The podman workflow
+// runs this test as well, and it is the one place the rule's reliance on
+// podman's own Digest is checked.
+func TestImageDigestIsTheRegistrys(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	// Spelled out, because where podman takes a short name from is the
+	// host's configuration (the descriptor says so), and a host whose store
+	// already holds a localhost/nginx answers with that. Docker records the
+	// long form verbatim and lists RepoDigests in the short one, so this
+	// also holds that the two spellings meet.
+	image := "docker.io/library/" + testImage
+	want := dockerHubDigest(ctx, t, image)
+
+	// Pull first, so the store holds what the tag names today rather than
+	// what it named when this host last pulled it.
+	if out, err := exec.CommandContext(ctx, "docker", "pull", "-q", image).CombinedOutput(); err != nil {
+		t.Fatalf("pull %s: %v: %s", image, err, out)
+	}
+	p := New(nil)
+	sbx, err := p.Create(ctx, map[string]string{"image": image})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	defer func() {
+		dctx, dcancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer dcancel()
+		if err := sbx.Destroy(dctx); err != nil {
+			t.Errorf("Destroy: %v", err)
+		}
+	}()
+
+	got := sbx.Facts(ctx).ImageDigest
+	if got == nil {
+		t.Fatalf("image_digest = nil, want %s: the registry holds a digest for %s and the runtime pulled it from there", want, image)
+	}
+	if *got != want {
+		t.Errorf("image_digest = %s, want the registry's %s", *got, want)
+	}
+}
+
+// dockerHubDigest asks Docker Hub which digest a tag names today, the way
+// a pull starts: an anonymous pull token, then a HEAD on the manifest
+// accepting an index as well as a single manifest.
+func dockerHubDigest(ctx context.Context, t *testing.T, reference string) string {
+	t.Helper()
+	repository, _ := splitReference(reference)
+	path, onHub := strings.CutPrefix(repository, "docker.io/")
+	tag := reference[strings.LastIndexByte(reference, ':')+1:]
+	if !onHub || strings.Contains(tag, "/") {
+		t.Fatalf("%s is not a tagged Docker Hub reference, which is all this helper asks about", reference)
+	}
+
+	var token struct {
+		Token string `json:"token"`
+	}
+	tokenURL := "https://auth.docker.io/token?service=registry.docker.io&scope=" +
+		url.QueryEscape("repository:"+path+":pull")
+	_, body := httpAnswer(ctx, t, http.MethodGet, tokenURL, nil)
+	if err := json.Unmarshal(body, &token); err != nil || token.Token == "" {
+		t.Fatalf("Docker Hub token for %s: %v", path, err)
+	}
+
+	head := http.Header{}
+	head.Set("Authorization", "Bearer "+token.Token)
+	head.Set("Accept", strings.Join([]string{
+		"application/vnd.oci.image.index.v1+json",
+		"application/vnd.docker.distribution.manifest.list.v2+json",
+		"application/vnd.oci.image.manifest.v1+json",
+		"application/vnd.docker.distribution.manifest.v2+json",
+	}, ", "))
+	answered, _ := httpAnswer(ctx, t, http.MethodHead, "https://registry-1.docker.io/v2/"+path+"/manifests/"+tag, head)
+	digest := answered.Get("Docker-Content-Digest")
+	if !imageDigestPattern.MatchString(digest) {
+		t.Fatalf("Docker Hub named %q as the digest of %s", digest, reference)
+	}
+	return digest
+}
+
+// httpAnswer makes one request and fails the test on anything but a 200.
+func httpAnswer(ctx context.Context, t *testing.T, method, target string, header http.Header) (http.Header, []byte) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, method, target, nil)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, target, err)
+	}
+	if header != nil {
+		req.Header = header
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, target, err)
+	}
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Errorf("%s %s: close: %v", method, target, err)
+		}
+	}()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		t.Fatalf("%s %s: read: %v", method, target, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("%s %s: %s", method, target, resp.Status)
+	}
+	return resp.Header, body
 }

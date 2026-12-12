@@ -98,7 +98,7 @@ func TestASuffixThatDoesNotRepeat(t *testing.T) {
 // worse than an honest absence.
 func TestFactsAreAbsentWhenInspectDidNotAnswer(t *testing.T) {
 	for name, r := range map[string]response{
-		"a non-zero exit with no error": {stdout: "alpine|123|456", stderr: "no such object", exit: 1},
+		"a non-zero exit with no error": {stdout: "|alpine:3.20|123|456", stderr: "no such object", exit: 1},
 		"a spawn failure":               {err: errors.New("docker not found")},
 	} {
 		t.Run(name, func(t *testing.T) {

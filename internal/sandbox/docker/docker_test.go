@@ -651,38 +651,153 @@ func TestSweepAsksTheOwnerLivenessCheck(t *testing.T) {
 	}
 }
 
-// TestFactsReadsWhatTheRuntimeRecorded covers every answer inspect can
-// give, including the ones that must produce nil. Docker writes 0 for "no
-// limit applied", and 0 is not a limit — unlimited and unknown are both
-// absences here, and a record stating a memory cap of zero would be
-// stating something nothing applied.
+// TestFactsReadsWhatTheRuntimeRecorded covers every answer the two
+// inspects can give, including the ones that must produce nil. Docker
+// writes 0 for "no limit applied", and 0 is not a limit — unlimited and
+// unknown are both absences here, and a record stating a memory cap of
+// zero would be stating something nothing applied. The image digest takes
+// a second question, and its failure costs that field and no other.
 func TestFactsReadsWhatTheRuntimeRecorded(t *testing.T) {
-	digest := "sha256:" + strings.Repeat("32", 32)
+	const config = "sha256:51489f9637fde08d12c64d067c32ea5eaaf23fc47ecc235ead5bf78eb3133b5b"
+	held := response{stdout: `[{"Id":"` + config + `","RepoDigests":["redis@` + redisIndex + `"]}]`}
 	tests := []struct {
 		name          string
-		stdout        string
-		exit          int
-		err           error
+		responses     []response
 		wantImage     string
 		wantMemory    int64
 		wantCPUsMilli int64
 	}{
-		{"limits applied", digest + "|536870912|1500000000\n", 0, nil, digest, 536870912, 1500},
-		{"no limits applied", digest + "|0|0\n", 0, nil, digest, 0, 0},
-		{"inspect failed", "", 1, nil, "", 0, 0},
-		{"inspect could not run", "", 0, errors.New("docker not found"), "", 0, 0},
-		{"an answer this code does not understand", "garbage\n", 0, nil, "", 0, 0},
-		{"an image that is not a digest", "postgres:16|0|0\n", 0, nil, "", 0, 0},
-		{"a fractional cpu below a thousandth", digest + "|0|1000\n", 0, nil, digest, 0, 0},
+		{"limits applied", []response{{stdout: config + "|redis:7.2.15|536870912|1500000000\n"}, held}, redisIndex, 536870912, 1500},
+		{"no limits applied", []response{{stdout: config + "|redis:7.2.15|0|0\n"}, held}, redisIndex, 0, 0},
+		{"inspect failed", []response{{exit: 1}}, "", 0, 0},
+		{"inspect could not run", []response{{err: errors.New("docker not found")}}, "", 0, 0},
+		{"an answer this code does not understand", []response{{stdout: "garbage\n"}}, "", 0, 0},
+		{"the three-field answer of an older template", []response{{stdout: config + "|0|0\n"}}, "", 0, 0},
+		{"a fractional cpu below a thousandth", []response{{stdout: config + "|redis:7.2.15|0|1000\n"}, held}, redisIndex, 0, 0},
+		{"no image id: nothing to ask about", []response{{stdout: "|redis:7.2.15|536870912|0\n"}}, "", 536870912, 0},
+		// A failed inspect is an absence even where what it printed would
+		// parse: by the Runner contract a non-zero exit is not an error.
+		{"image inspect failed", []response{{stdout: config + "|redis:7.2.15|536870912|0\n"}, {stdout: held.stdout, exit: 1}}, "", 536870912, 0},
+		{"image inspect could not run", []response{{stdout: config + "|redis:7.2.15|536870912|0\n"}, {stdout: held.stdout, err: errors.New("killed")}}, "", 536870912, 0},
+		{"image inspect cut short", []response{{stdout: config + "|redis:7.2.15|536870912|0\n"}, {stdout: held.stdout, truncated: true}}, "", 536870912, 0},
+		{"image inspect unreadable", []response{{stdout: config + "|redis:7.2.15|536870912|0\n"}, {stdout: "Error: no such image"}}, "", 536870912, 0},
+		{"image inspect answering for two images", []response{{stdout: config + "|redis:7.2.15|536870912|0\n"}, {stdout: "[" + strings.Trim(held.stdout, "[]") + "," + strings.Trim(held.stdout, "[]") + "]"}}, "", 536870912, 0},
+		{"no reference recorded: nothing to ask about", []response{{stdout: config + "||536870912|0\n"}}, "", 536870912, 0},
+		{"the reference names another image now", []response{{stdout: config + "|redis:7.2.15|0|0\n"}, {stdout: `[{"Id":"sha256:` + strings.Repeat("cd", 32) + `","RepoDigests":["redis@` + redisIndex + `"]}]`}}, "", 0, 0},
+		{"an image record with no id", []response{{stdout: config + "|redis:7.2.15|0|0\n"}, {stdout: `[{"RepoDigests":["redis@` + redisIndex + `"]}]`}}, "", 0, 0},
+		{"podman's ids, printed without a prefix", []response{{stdout: strings.TrimPrefix(config, "sha256:") + "|docker.io/library/redis:7.2.15|0|0\n"}, {stdout: `[{"Id":"` + strings.TrimPrefix(config, "sha256:") + `","RepoDigests":["docker.io/library/redis@` + redisIndex + `","docker.io/library/redis@` + redisManifest + `"],"Digest":"` + redisManifest + `"}]`}}, redisIndex, 0, 0},
+		{"an image no registry holds", []response{{stdout: config + "|probavi-local:1|0|0\n"}, {stdout: `[{"Id":"` + config + `","RepoDigests":[]}]`}}, "", 0, 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			p, _ := testProvider(t, response{stdout: tc.stdout, exit: tc.exit, err: tc.err})
+			p, fake := testProvider(t, tc.responses...)
 			got := (&Sandbox{id: "c1", p: p}).Facts(context.Background())
 			assertPtr(t, "image_digest", got.ImageDigest, tc.wantImage)
 			assertInt(t, "memory_bytes", got.MemoryBytes, tc.wantMemory)
 			assertInt(t, "cpus_milli", got.CPUsMilli, tc.wantCPUsMilli)
+			if len(fake.responses) != 0 {
+				t.Errorf("%d scripted answers left unasked", len(fake.responses))
+			}
+			if len(fake.calls) == 2 {
+				recorded := strings.Split(tc.responses[0].stdout, "|")[1]
+				if want := []string{"docker", "image", "inspect", recorded}; !slices.Equal(fake.calls[1], want) {
+					t.Errorf("second call = %v, want %v: the image is asked about by the reference the container recorded", fake.calls[1], want)
+				}
+			}
 		})
+	}
+}
+
+// The digests redis:7.2.15 resolved to on 2026-12-12: the index the tag
+// names, and the linux/amd64 manifest inside it. Real values, so that a
+// table row reads as the measurement it restates.
+const (
+	redisIndex    = "sha256:6461ca4ac0c5c9d81d53685c3bf76aa81f464a9de6cf3a97b80a1da8d1bb1de4"
+	redisManifest = "sha256:82aaa7644735e54d290a34e5eb9b1b97c4cf99c84d0250a794cc021f544c069f"
+)
+
+// TestPickRegistryDigestFollowsTheReference restates, row by row, what
+// each runtime answered on 2026-12-12 and what the record must say about
+// it. The rows marked residual are not endorsements: sandbox-providers.md
+// §6.1 states that the provider cannot tell those digests from a
+// registry's, and the rows pin that it does not pretend to.
+func TestPickRegistryDigestFollowsTheReference(t *testing.T) {
+	other := "sha256:" + strings.Repeat("ab", 32)
+	local := "sha256:0450d7748e3764f078062aa6f3e8af3d3048ecac6f60cb68e343dee3f1686e1a"
+	podmanBoth := []string{"docker.io/library/redis@" + redisIndex, "docker.io/library/redis@" + redisManifest}
+	tests := []struct {
+		name      string
+		reference string
+		digests   []string
+		own       string
+		want      string
+	}{
+		{"docker, either store, pulled by tag", "redis:7.2.15", []string{"redis@" + redisIndex}, "", redisIndex},
+		{"podman, pulled by tag: its own digest is the platform manifest", "docker.io/library/redis:7.2.15", podmanBoth, redisManifest, redisIndex},
+		{"podman, the same two listed the other way round", "docker.io/library/redis:7.2.15", []string{podmanBoth[1], podmanBoth[0]}, redisManifest, redisIndex},
+		{"podman, an image published without an index", "docker.io/library/redis:7.2.15", []string{podmanBoth[1]}, redisManifest, redisManifest},
+		{"classic store, pulled by platform manifest and then by tag", "redis:7.2.15", []string{"redis@" + redisIndex, "redis@" + redisManifest}, "", ""},
+		{"podman, a tag that moved: two indexes and nothing to choose by", "docker.io/library/redis:7.2.15", append([]string{"docker.io/library/redis@" + other}, podmanBoth...), redisManifest, ""},
+		{"several candidates, and the own digest is none of them", "docker.io/library/redis:7.2.15", podmanBoth, other, ""},
+		{"a reference pinning the platform manifest gets it, not the index", "docker.io/library/redis@" + redisManifest, podmanBoth, redisManifest, redisManifest},
+		{"a reference pinning a digest the runtime does not hold", "redis@" + other, []string{"redis@" + redisIndex}, "", ""},
+		{"a reference carrying a tag and a digest", "redis:7.2.15@" + redisIndex, []string{"redis@" + redisIndex}, "", redisIndex},
+		{"built locally on the classic store", "probavi-local:1", nil, "", ""},
+		{"the same bytes under another repository are not what was pulled", "redis:7.2.15", []string{"registry.example.com/redis@" + other, "redis@" + redisIndex}, "", redisIndex},
+		{"and from that repository they are", "registry.example.com/redis:7.2.15", []string{"registry.example.com/redis@" + other, "redis@" + redisIndex}, "", other},
+		{"only another repository holds it", "redis:7.2.15", []string{"registry.example.com/redis@" + other}, "", ""},
+		{"one digest spelled two ways is one candidate", "redis:7.2.15", []string{"redis@" + redisIndex, "docker.io/library/redis@" + redisIndex}, "", redisIndex},
+		{"entries that are not a sha256 digest are not candidates", "redis:7.2.15", []string{"redis", "redis@sha256:abc", "redis@sha512:" + strings.Repeat("0", 128), "redis@" + redisIndex}, "", redisIndex},
+		{"a registry on a port", "localhost:5000/redis:7.2.15", []string{"localhost:5000/redis@" + redisIndex}, "", redisIndex},
+		{"residual: a local build on the containerd store", "probavi-local:1", []string{"probavi-local@" + local}, "", local},
+		{"residual: a local build under podman", "localhost/probavi-local:1", []string{"localhost/probavi-local@" + local}, local, local},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assertPtr(t, "digest", pickRegistryDigest(tc.reference, tc.digests, tc.own), tc.want)
+		})
+	}
+}
+
+// TestCanonicalRepositoryReadsAReferenceTheWayDockerDoes: docker records
+// what the drill wrote, "redis", and podman what it resolved that to,
+// "docker.io/library/redis"; the comparison only works if both spell out
+// to the same thing, and only if a registry is never mistaken for a path.
+func TestCanonicalRepositoryReadsAReferenceTheWayDockerDoes(t *testing.T) {
+	for in, want := range map[string]string{
+		"redis":                         "docker.io/library/redis",
+		"docker.io/library/redis":       "docker.io/library/redis",
+		"docker.io/redis":               "docker.io/library/redis",
+		"index.docker.io/library/redis": "docker.io/library/redis",
+		"bitnami/redis":                 "docker.io/bitnami/redis",
+		"a/b/c":                         "docker.io/a/b/c",
+		"quay.io/prometheus/node":       "quay.io/prometheus/node",
+		"localhost/probavi-local":       "localhost/probavi-local",
+		"localhost:5000/redis":          "localhost:5000/redis",
+		"Registry/redis":                "Registry/redis",
+	} {
+		if got := canonicalRepository(in); got != want {
+			t.Errorf("canonicalRepository(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestSplitReferenceTellsATagFromAPort: both follow a colon, and a tag
+// stripped from the wrong colon names a different repository.
+func TestSplitReferenceTellsATagFromAPort(t *testing.T) {
+	tests := []struct{ in, repository, digest string }{
+		{"redis", "docker.io/library/redis", ""},
+		{"redis:7.2.15", "docker.io/library/redis", ""},
+		{"localhost:5000/redis", "localhost:5000/redis", ""},
+		{"localhost:5000/redis:7.2.15", "localhost:5000/redis", ""},
+		{"redis@" + redisIndex, "docker.io/library/redis", redisIndex},
+		{"redis:7.2.15@" + redisIndex, "docker.io/library/redis", redisIndex},
+	}
+	for _, tc := range tests {
+		repository, digest := splitReference(tc.in)
+		if repository != tc.repository || digest != tc.digest {
+			t.Errorf("splitReference(%q) = %q, %q; want %q, %q", tc.in, repository, digest, tc.repository, tc.digest)
+		}
 	}
 }
 

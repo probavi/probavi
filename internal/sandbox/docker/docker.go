@@ -459,10 +459,11 @@ func randomSuffix() string {
 	return hex.EncodeToString(b[:])
 }
 
-// facts template asks the runtime for the three values §6.1 wants, in one
-// inspect. A pipe separates them because none of the three can contain
-// one: two are digests or decimal integers, and the third is a digest.
-const factsFormat = `{{.Image}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}`
+// factsFormat asks the container for what §6.1 wants of it in one
+// inspect: the image it was created from — by the runtime's id for it, and
+// by the reference the runtime recorded — and the two limits the daemon
+// holds. A pipe separates them because none of the four can contain one.
+const factsFormat = `{{.Image}}|{{.Config.Image}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}`
 
 // Facts reports what this container actually ran and what the runtime
 // recorded as applied to it (sandbox-providers.md §6.1).
@@ -477,6 +478,14 @@ const factsFormat = `{{.Image}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}`
 // exec into a sandbox holding production data, for a field the schema
 // already allows to be null.
 //
+// The image is reported by its registry digest, which takes a second
+// question: the container's own image id is the configuration digest on
+// docker's classic store, the index digest on its containerd store and a
+// bare hex under podman, so it names the same image three ways. The
+// image's RepoDigests name it the one way a registry can look up
+// (registryDigest), and the id is kept to make sure the image asked about
+// is still the one the container ran.
+//
 // Zero is not a limit. Docker writes 0 for "no limit applied", so a zero
 // reads back as nil: unlimited and unknown are both absences here, and
 // neither is the number 0.
@@ -488,30 +497,19 @@ func (s *Sandbox) Facts(ctx context.Context) sandbox.Facts {
 		return sandbox.Facts{}
 	}
 	fields := strings.Split(strings.TrimSpace(string(stdout)), "|")
-	if len(fields) != 3 {
+	if len(fields) != 4 {
 		s.p.logger.Debug("sandbox facts unreadable", "id", s.id, "answer", strings.TrimSpace(string(stdout)))
 		return sandbox.Facts{}
 	}
 	return sandbox.Facts{
-		ImageDigest: digestOrNil(fields[0]),
-		MemoryBytes: positiveOrNil(fields[1], 1),
+		ImageDigest: s.registryDigest(ctx, fields[0], fields[1]),
+		MemoryBytes: positiveOrNil(fields[2], 1),
 		// Docker counts CPU in billionths; the schema counts thousandths,
 		// because §4 admits no number that is not an integer and a limit
 		// is routinely fractional.
-		CPUsMilli: positiveOrNil(fields[2], 1_000_000),
+		CPUsMilli: positiveOrNil(fields[3], 1_000_000),
 	}
 }
-
-// digestOrNil keeps only the published form, so a runtime answering
-// anything else records nothing rather than something unparseable.
-func digestOrNil(s string) *string {
-	if !imageDigestPattern.MatchString(s) {
-		return nil
-	}
-	return &s
-}
-
-var imageDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // positiveOrNil divides by unit and returns nil for anything that is not a
 // positive integer — which is how "no limit applied" (docker writes 0)

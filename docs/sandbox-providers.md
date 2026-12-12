@@ -299,6 +299,26 @@ the docker provider wrote configuration digests on a classic image store
 — remain conforming `probavi-evidence/3` records, and `env.probavi_version`
 says which side of the decision wrote them.
 
+**How the docker provider finds it.** The container's own image id
+names one image three ways — the configuration digest on docker's
+classic image store, the index digest on its containerd image store, a
+bare hex under podman — so the provider asks the image instead. It
+inspects the image by the reference the container recorded, keeps the
+answer only if its id is still the container's, and reads `RepoDigests`,
+keeping the entries in that reference's repository. A reference that
+names a digest selects that digest, if the runtime holds it; otherwise a
+single entry is the answer. Several entries arise two ways, measured
+2026-12-12. Docker's classic store keeps every digest an image was ever
+pulled by, so a tag pulled after its platform manifest leaves both, and
+nothing in the store says which one the tag resolved to: the provider
+reports null. Podman lists the platform manifest beside the index on an
+ordinary pull by tag and, asked by that tag, names the platform manifest
+as the image's `Digest`, so setting that entry aside leaves the index.
+That is a measurement of podman rather than a contract with it — asked
+by id instead, podman named the index for an image pulled long before —
+so the podman workflow compares the provider's answer with the registry,
+as the docker suite does.
+
 One residual is stated rather than filtered. A node whose image was
 imported rather than pulled — `ctr images import`, which is how kind
 loads an image — names a digest of the archive in the same
@@ -309,6 +329,18 @@ operator who loads images by import gets digests no registry holds. The
 Kubernetes integration suite therefore delivers its image through a
 registry, so that the value CI observes is the one a cluster that pulls
 would record.
+
+The docker provider meets the same residual by two other roads, measured
+2026-12-12. An image built locally is listed in `RepoDigests` under a
+digest of the manifest the build wrote — on docker's containerd image
+store, and under podman, which files it under `localhost/` — and podman
+lists an image loaded from an archive under a digest of a manifest it
+wrote on load, in the image's original repository. The provider reports
+these as it reports a registry's, for the same reason. Docker's classic
+store lists no digest for either, so the record is null there, as the
+table above says; and the containerd store keeps the index digest
+through `docker save` and `docker load`, so a loaded image is reported
+correctly there.
 
 **A provider declares which of the three it fills, in its descriptor
 (§5).** The capabilities manifest publishes the declaration as
