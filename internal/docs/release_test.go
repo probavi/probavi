@@ -246,6 +246,47 @@ func TestReleaseDrillsWhatItPublishesBeforeDrafting(t *testing.T) {
 	}
 }
 
+// binaryScan is the command the release workflow runs over every binary it
+// publishes.
+const binaryScan = "go tool govulncheck -mode=binary"
+
+// buildStep is the step that builds the release archives.
+const buildStep = "name: build reproducible artifacts"
+
+// TestReleaseScansWhatItPublishesBeforeDrafting keeps the release from
+// drafting itself around a binary with a known vulnerability.
+//
+// v0.37.0 shipped binaries built with go1.25.0, the first release of its
+// line, and each carried standard library vulnerabilities fixed in later
+// 1.25 patch releases. The source scan on every pull request could not
+// see it, because it ran on a different Go than the release was built
+// with. The toolchain line in go.mod is the fix, and this scan holds it:
+// a binary is checked as the archive carries it, after the build and
+// before the draft, so a toolchain that has fallen behind stops the
+// release instead of reaching users.
+func TestReleaseScansWhatItPublishesBeforeDrafting(t *testing.T) {
+	workflow := read(t, releaseWorkflow)
+	build := strings.Index(workflow, buildStep)
+	scan := strings.Index(workflow, binaryScan)
+	draft := strings.Index(workflow, draftStep)
+	switch {
+	case build < 0:
+		t.Fatalf("%s no longer has a %q step; this gate cannot order against it", releaseWorkflow, buildStep)
+	case scan < 0:
+		t.Fatalf("%s no longer runs %q — nothing checks the binaries it publishes for known vulnerabilities",
+			releaseWorkflow, binaryScan)
+	case draft < 0:
+		t.Fatalf("%s no longer has a %q step; this gate cannot order against it", releaseWorkflow, draftStep)
+	}
+	if scan < build {
+		t.Errorf("%s scans before it builds the archives — there is nothing to scan yet", releaseWorkflow)
+	}
+	if scan > draft {
+		t.Errorf("%s scans after it drafts the release — the scan has to be able to stop the release, "+
+			"not report on one", releaseWorkflow)
+	}
+}
+
 // TestPullRequestsDrillTheArchivesToo keeps the same proof on every pull
 // request, where a regression is cheap to fix, rather than only at the
 // tag, where it is not.
