@@ -11,6 +11,22 @@ always called out explicitly.
 
 ## [Unreleased]
 
+### Changed
+
+- **Building from source needs Go 1.26.** `go.mod` moves from 1.25 to
+  1.26, because govulncheck is a tool dependency pinned in `go.mod` and
+  every `golang.org/x/vuln` release after 1.7.0 requires Go 1.26. Holding
+  1.25 would have frozen the vulnerability scanner at 1.7.0. Go 1.25
+  left upstream support when Go 1.27 shipped. Installing a release needs
+  no Go; the quickstart, the AUR `PKGBUILD` and the Gentoo ebuild build
+  from source and now need 1.26. The release workflow builds its
+  binaries and distribution packages with the Go version `go.mod` names,
+  so those move from Go 1.25.0 to 1.26.0. The container image is built
+  in its own Go 1.27 stage and does not change.
+  The ebuild now asks Portage for Go 1.26 or newer. It had asked for
+  1.24, below even the 1.25 `go.mod` already required, and a test now
+  holds it to `go.mod`, as one already holds the quickstart.
+
 ## [0.37.0] - 2026-12-12
 
 ### Added
