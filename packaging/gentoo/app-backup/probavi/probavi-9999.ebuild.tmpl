@@ -30,7 +30,7 @@ IUSE="+postgres mysql mongodb mssql clickhouse mariadb etcd redis valkey sqlite 
 # log and a public key and needs no runtime at all. A sandbox runtime
 # belongs to whichever provider the drill config names.
 RDEPEND=""
-BDEPEND=">=dev-lang/go-1.24"
+BDEPEND=">=dev-lang/go-1.26"
 
 src_compile() {
 	local ldflags="-s -w -buildid= -X main.version=${MY_PV}"

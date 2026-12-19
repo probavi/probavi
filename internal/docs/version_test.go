@@ -41,6 +41,42 @@ func TestQuickstartNamesTheGoVersionTheModuleRequires(t *testing.T) {
 	}
 }
 
+// ebuildPath is the Gentoo ebuild template every release renders. Gentoo
+// builds from source with the system's Go, so the ebuild's floor is the
+// one the build meets or fails on.
+const ebuildPath = "packaging/gentoo/app-backup/probavi/probavi-9999.ebuild.tmpl"
+
+// ebuildGoFloor matches the Go build dependency the ebuild declares. The
+// patch component is optional, as in go.mod.
+var ebuildGoFloor = regexp.MustCompile(`BDEPEND=">=dev-lang/go-(\d+\.\d+)(?:\.\d+)?"`)
+
+// TestEbuildRequiresTheGoVersionTheModuleRequires keeps the ebuild's build
+// dependency on the Go version go.mod requires.
+//
+// It is the quickstart's drift in a file nobody reads aloud: the ebuild
+// asked Portage for Go 1.24 or newer while go.mod required 1.25, and
+// nothing noticed when go.mod moved. Portage resolves the dependency
+// before it builds anything, so a floor below the module's is satisfied by
+// a toolchain the build then fails with, and the Gentoo user is the one
+// who finds out, after the dependency resolver said everything was in
+// place. The PKGBUILD names Go without a version, which Arch's rolling
+// toolchain meets, so it has nothing to hold.
+func TestEbuildRequiresTheGoVersionTheModuleRequires(t *testing.T) {
+	module := goDirective.FindStringSubmatch(read(t, "go.mod"))
+	if module == nil {
+		t.Fatal("go.mod declares no go directive — this gate would pass vacuously")
+	}
+	stated := ebuildGoFloor.FindStringSubmatch(read(t, ebuildPath))
+	if stated == nil {
+		t.Fatalf("%s no longer declares a Go build dependency in the form BDEPEND=\">=dev-lang/go-X.Y\"",
+			ebuildPath)
+	}
+	if stated[1] != module[1] {
+		t.Errorf("%s asks Portage for Go %s or newer, but go.mod requires %s — the dependency resolves "+
+			"and the build then fails", ebuildPath, stated[1], module[1])
+	}
+}
+
 // linterPin matches the golangci-lint version a `go install` line names.
 var linterPin = regexp.MustCompile(`golangci-lint@v(\d+\.\d+\.\d+)`)
 
