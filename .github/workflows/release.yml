@@ -111,6 +111,42 @@ jobs:
             done
           done
 
+      - name: refuse a binary with a known vulnerability
+        # Every binary the archives carry is scanned as it ships, before
+        # anything is checksummed, attested or drafted. Through v0.37.0 the
+        # toolchain was the bare go directive, so setup-go installed the
+        # first release of the line, and every binary carried standard
+        # library vulnerabilities its own line had already fixed. The
+        # toolchain line in go.mod is the fix. This step is the gate that
+        # holds it, because a pin is only as good as the last time it
+        # moved. The Linux packages are rebuilt from the same source with
+        # the same flags and toolchain, so the scan covers their bytes too.
+        run: |
+          set -euo pipefail
+          scan="$(mktemp -d)"
+          for archive in dist/*.tar.gz; do
+            dir="${scan}/$(basename "${archive}" .tar.gz)"
+            mkdir -p "${dir}"
+            tar -xzf "${archive}" -C "${dir}"
+          done
+          failed=()
+          count=0
+          while IFS= read -r -d '' bin; do
+            count=$((count + 1))
+            if ! go tool govulncheck -mode=binary "${bin}"; then
+              failed+=("${bin#"${scan}"/}")
+            fi
+          done < <(find "${scan}" -type f -name 'probavi*' -print0 | sort -z)
+          if [ "${count}" -eq 0 ]; then
+            echo "no binaries found under dist/ — this gate would pass vacuously" >&2
+            exit 1
+          fi
+          if [ "${#failed[@]}" -gt 0 ]; then
+            printf 'known vulnerability in %s\n' "${failed[@]}" >&2
+            exit 1
+          fi
+          echo "${count} binaries scanned, none with a known vulnerability"
+
       - name: build Linux packages
         # .deb, .rpm and .apk for both architectures, from the same
         # binaries the archives carry. Arch and Gentoo build from source
@@ -118,7 +154,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
-          # See ci.yml: pinned to the newest nfpm the go.mod toolchain builds.
+          # See ci.yml for why this nfpm pin has not moved yet.
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
           for goarch in amd64 arm64; do
             rm -rf dist/pkgroot && mkdir -p dist/pkgroot

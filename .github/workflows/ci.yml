@@ -261,13 +261,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          # The scanner runs on the latest stable toolchain, not the module
-          # minimum from go.mod. This is not about building the tool: the
-          # standard library is scanned at the toolchain's own version, so
-          # a job pinned to the module minimum would flag stdlib advisories
-          # that the current patch release already fixed — and blame us.
-          go-version: stable
-          check-latest: true
+          # The standard library is scanned at the toolchain's own version,
+          # so this job runs on the toolchain go.mod pins: the one every
+          # release is built with. Until 2026-12-19 it ran on the latest
+          # stable Go instead, to avoid flagging advisories a newer patch
+          # had fixed. That scanned a toolchain nothing shipped with, while
+          # the releases were built with go1.25.0. When Go publishes a
+          # security release, this job now fails until the toolchain line
+          # in go.mod moves, which is the point of it.
+          go-version-file: go.mod
       - name: govulncheck
         # The scanner is a tool dependency in go.mod: pinned by version,
         # verified by the checksum database, and kept current by the weekly
@@ -328,10 +330,12 @@ jobs:
         # runs, so what is proven here is what ships.
         run: |
           set -euo pipefail
-          # Pinned to the newest nfpm whose own go directive the toolchain
-          # in go.mod can still build: v2.47.0 requires Go 1.26.4, and
-          # setup-go pins GOTOOLCHAIN=local on purpose. Bump this when
-          # go.mod reaches 1.26.4, not before; 1.26.0 is not enough.
+          # setup-go pins GOTOOLCHAIN=local on purpose, so nfpm must build
+          # with the toolchain go.mod names. v2.43.0 was the newest that
+          # built with Go 1.25. v2.47.0 requires Go 1.26.4, which the
+          # toolchain line now meets, so the pin can move. It moves in its
+          # own change, because a new nfpm can change the packages' bytes
+          # (ROADMAP).
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
           mkdir -p dist/pkgroot
           CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -buildid= -X main.version=ci" \

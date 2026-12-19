@@ -19,13 +19,41 @@ always called out explicitly.
   1.25 would have frozen the vulnerability scanner at 1.7.0. Go 1.25
   left upstream support when Go 1.27 shipped. Installing a release needs
   no Go; the quickstart, the AUR `PKGBUILD` and the Gentoo ebuild build
-  from source and now need 1.26. The release workflow builds its
-  binaries and distribution packages with the Go version `go.mod` names,
-  so those move from Go 1.25.0 to 1.26.0. The container image is built
-  in its own Go 1.27 stage and does not change.
+  from source and now need 1.26. Release binaries are built with the
+  toolchain `go.mod` pins, go1.26.12 (see Security).
   The ebuild now asks Portage for Go 1.26 or newer. It had asked for
   1.24, below even the 1.25 `go.mod` already required, and a test now
   holds it to `go.mod`, as one already holds the quickstart.
+
+### Security
+
+- **Release binaries are built with a patched Go, and a release refuses
+  a binary with a known vulnerability.** v0.7.0 through v0.37.0 were
+  built with go1.25.0, the first release of the Go 1.25 line. The
+  release workflow took its Go from the `go` directive in `go.mod`,
+  which setup-go reads as an exact version, and nothing pinned a newer
+  one. Every
+  archive and every `.deb`, `.rpm` and `.apk` of those releases therefore
+  carries the standard library vulnerabilities fixed in later Go patch
+  releases. govulncheck in binary mode reports 65 against the v0.37.0
+  core binary, most of them in `net/http`, `crypto/x509`, `crypto/tls`
+  and `html/template`. `go version <binary>` prints the toolchain a
+  binary was built with. The container image is unaffected: it is built
+  in its own Go 1.27 stage. v0.1.0 through v0.6.0 were built with
+  go1.24.13. Upgrading replaces the binaries.
+
+  `go.mod` now carries `toolchain go1.26.12`. setup-go installs that
+  version in every workflow, so CI tests with the Go a release ships with,
+  and `git checkout <tag> && go build` reproduces it. The release
+  workflow runs govulncheck in binary mode over every binary it is about
+  to publish, before it checksums, attests or drafts anything, and stops
+  on a finding. The known-vulnerability scan on every pull request now
+  runs on that toolchain instead of the latest stable Go. It had answered
+  a question about software nobody shipped, and it now fails when Go
+  publishes a security release, until the toolchain line moves. Tests
+  hold all three in place: the toolchain line on the `go` directive's own
+  minor version, every workflow taking its Go from `go.mod`, and the
+  binary scan between the build and the draft.
 
 ## [0.37.0] - 2026-12-12
 

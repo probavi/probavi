@@ -1,9 +1,14 @@
 package docs_test
 
 import (
+	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/goccy/go-yaml"
 )
 
 // goDirective matches the language version the main module declares. The
@@ -38,6 +43,118 @@ func TestQuickstartNamesTheGoVersionTheModuleRequires(t *testing.T) {
 	if stated[1] != module[1] {
 		t.Errorf("%s asks the reader for Go %s+, but go.mod requires %s — a build following the quickstart "+
 			"verbatim needs the newer one", sourceDoc, stated[1], module[1])
+	}
+}
+
+// toolchainDirective matches the toolchain line in go.mod: the exact Go
+// release setup-go installs in every workflow, and so the one every
+// release is built with.
+var toolchainDirective = regexp.MustCompile(`(?m)^toolchain go(\d+\.\d+)\.\d+$`)
+
+// TestModulePinsTheReleaseToolchain keeps a patched toolchain line in
+// go.mod, on the go directive's own line.
+//
+// Without a toolchain line setup-go installs the go directive's version,
+// which is the first release of its line. Through v0.37.0 every release
+// was built that way, with go1.25.0, and every binary carried standard
+// library vulnerabilities that 1.25 patch releases had already fixed.
+// Nothing noticed: the vulnerability scan ran on the latest stable Go,
+// which was not the toolchain anything shipped with.
+//
+// The line is held to the go directive's own minor version. CI then tests
+// the oldest Go a source build may use, and the line cannot drift to a
+// newer one without a decision. A go command that rewrites the line to
+// its own version is one way that happens.
+//
+// Whether the pinned patch is still current is a question with no offline
+// answer. The known-vulnerability scan answers it, on the toolchain this
+// line names, on every pull request and before every release.
+func TestModulePinsTheReleaseToolchain(t *testing.T) {
+	mod := read(t, "go.mod")
+	module := goDirective.FindStringSubmatch(mod)
+	if module == nil {
+		t.Fatal("go.mod declares no go directive — this gate would pass vacuously")
+	}
+	pinned := toolchainDirective.FindStringSubmatch(mod)
+	if pinned == nil {
+		t.Fatal("go.mod has no toolchain line in the form \"toolchain goX.Y.Z\" — setup-go would install the " +
+			"go directive's version, the first release of its line, and build every release with it")
+	}
+	if pinned[1] != module[1] {
+		t.Errorf("go.mod pins a Go %s toolchain under a go %s directive — the toolchain belongs on the "+
+			"directive's own line, so that CI tests the oldest Go a source build may use", pinned[1], module[1])
+	}
+}
+
+// workflowSteps is the part of a workflow file
+// TestEveryWorkflowTakesItsGoFromTheModule reads.
+type workflowSteps struct {
+	Jobs map[string]struct {
+		Steps []struct {
+			Uses string         `yaml:"uses"`
+			With map[string]any `yaml:"with"`
+		} `yaml:"steps"`
+	} `yaml:"jobs"`
+}
+
+// setupGoStep is one actions/setup-go step: where it is, for a message,
+// and its inputs.
+type setupGoStep struct {
+	where string
+	with  map[string]any
+}
+
+// setupGoStepsIn returns every actions/setup-go step in one workflow file.
+func setupGoStepsIn(t *testing.T, name string) []setupGoStep {
+	t.Helper()
+	var wf workflowSteps
+	if err := yaml.Unmarshal([]byte(read(t, name)), &wf); err != nil {
+		t.Fatalf("parse %s: %v", name, err)
+	}
+	var steps []setupGoStep
+	for jobID, job := range wf.Jobs {
+		for i, step := range job.Steps {
+			if strings.HasPrefix(step.Uses, "actions/setup-go@") {
+				steps = append(steps, setupGoStep{
+					where: fmt.Sprintf("%s job %q step %d", name, jobID, i),
+					with:  step.With,
+				})
+			}
+		}
+	}
+	return steps
+}
+
+// TestEveryWorkflowTakesItsGoFromTheModule keeps the toolchain line the one
+// place that says which Go a workflow runs.
+//
+// A setup-go step with a go-version of its own runs a Go that go.mod does
+// not name. The known-vulnerability scan did exactly that until
+// 2026-12-19: it ran on the latest stable Go while every release was built
+// with go1.25.0, so it answered a question about software nobody shipped.
+func TestEveryWorkflowTakesItsGoFromTheModule(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(repoRoot, ".github", "workflows", "*.yml"))
+	if err != nil {
+		t.Fatalf("list workflows: %v", err)
+	}
+	found := 0
+	for _, file := range files {
+		name, err := filepath.Rel(repoRoot, file)
+		if err != nil {
+			t.Fatalf("relative path of %s: %v", file, err)
+		}
+		for _, step := range setupGoStepsIn(t, name) {
+			found++
+			if v, ok := step.with["go-version"]; ok {
+				t.Errorf("%s sets go-version %v — it would run a Go that go.mod does not name", step.where, v)
+			}
+			if v := step.with["go-version-file"]; v != "go.mod" {
+				t.Errorf("%s reads its Go from %v, want go.mod", step.where, v)
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("no workflow sets up Go with actions/setup-go — this gate would pass vacuously")
 	}
 }
 
