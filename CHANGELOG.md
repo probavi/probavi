@@ -11,6 +11,19 @@ always called out explicitly.
 
 ## [Unreleased]
 
+### Changed
+
+- **A release's notes carry its Security entry.** The generated notes
+  pointed to `CHANGELOG.md` for everything a release changed, so a
+  security fix reached the release page only as a link. v0.37.1's
+  Security section was added to its published notes by hand. The
+  release workflow now reads the version's own `### Security` subsection
+  from `CHANGELOG.md` with `packaging/changelog-section.sh` and puts it
+  under a Security heading ahead of the download instructions. The text
+  is the changelog's, so the fix is stated once. A release without a
+  Security entry gets no section, and a release whose version has no
+  changelog heading fails before it drafts.
+
 ## [0.37.1] - 2026-12-19
 
 ### Changed

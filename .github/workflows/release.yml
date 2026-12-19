@@ -290,9 +290,20 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
+          # A security fix is stated on the release page itself, not only
+          # behind the link to CHANGELOG.md. The text is the changelog's own
+          # Security entry for this version; a release without one gets no
+          # section.
+          security="$(packaging/changelog-section.sh "${VERSION}" Security)"
           {
             echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md) for everything in ${GITHUB_REF_NAME}."
             echo
+            if [ -n "${security}" ]; then
+              echo "## Security"
+              echo
+              printf '%s\n' "${security}"
+              echo
+            fi
             echo "## What to download"
             echo
             echo "One archive per binary, for Linux and macOS on amd64 and arm64."
