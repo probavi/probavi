@@ -91,7 +91,7 @@ jobs:
         # not decide whether a change merges (.github/codecov.yml pins that
         # down on their side too). Runs after the ratchet, so a report is
         # never published for a run that already failed the standard.
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: cover.out
           token: ${{ secrets.CODECOV_TOKEN }}
